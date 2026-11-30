@@ -50,6 +50,55 @@ def test_get_stablecoin_circulating_supply_returns_stablecoin_metric() -> None:
     assert mock_factory.call_args.kwargs["value"] == 5_000_000_000.0
 
 
+def test_get_stablecoin_total_supply_adds_circulating_and_unreleased() -> None:
+    provider = DefiLlama()
+    raw = [
+        {
+            "date": "1767225600",
+            "totalCirculating": {"peggedUSD": 5_000_000_000.0},
+            "totalUnreleased": {"peggedUSD": 1_500_000_000.0},
+        },  # 2026-01-01
+    ]
+    sentinel_metric = object()
+
+    with (
+        patch.object(provider._session, "get", return_value=_make_mock_resp(raw)),
+        patch.object(
+            Stablecoin, "from_metric_type", return_value=sentinel_metric
+        ) as mock_factory,
+    ):
+        result = provider.get_metric("stablecoin_total_supply", "2026-01-01", "solana")
+
+    assert result is sentinel_metric
+    assert (
+        mock_factory.call_args.kwargs["metric_type"]
+        == StablecoinMetricType.TOTAL_SUPPLY
+    )
+    assert mock_factory.call_args.kwargs["value"] == 6_500_000_000.0
+
+
+def test_fetch_rows_total_supply_skips_days_missing_unreleased() -> None:
+    provider = DefiLlama()
+    raw = [
+        {
+            "date": "1767225600",
+            "totalCirculating": {"peggedUSD": 5_000_000_000.0},
+        },  # 2026-01-01, no totalUnreleased
+        {
+            "date": "1767312000",
+            "totalCirculating": {"peggedUSD": 5_100_000_000.0},
+            "totalUnreleased": {"peggedUSD": 1_000_000_000.0},
+        },  # 2026-01-02
+    ]
+
+    with patch.object(provider._session, "get", return_value=_make_mock_resp(raw)):
+        rows = provider.fetch_rows(
+            "stablecoin_total_supply", "2026-01-01", "2026-01-02"
+        )
+
+    assert rows == [{"date": "2026-01-02", "value": 6_100_000_000.0}]
+
+
 def test_fetch_rows_filters_by_date_range() -> None:
     provider = DefiLlama()
     raw = [
