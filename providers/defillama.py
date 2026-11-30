@@ -30,6 +30,15 @@ class DefiLlama(BaseProvider):
             "value_path": ["totalCirculating", "peggedUSD"],
             "methodology": "Bridge-aware circulating supply, priced and aggregated across stablecoins and peg types.",
         },
+        "stablecoin_total_supply": {
+            "endpoint": "/stablecoins/stablecoincharts/solana",
+            # Circulating plus unreleased (minted but held by the issuer)
+            "value_paths": [
+                ["totalCirculating", "peggedUSD"],
+                ["totalUnreleased", "peggedUSD"],
+            ],
+            "methodology": "Circulating plus unreleased (issuer-held, minted but not circulating) supply of USD-pegged stablecoins.",
+        },
         "stablecoin_transfer_volume": {
             "endpoint": "/stablecoins/chart/volume/chain/solana",
             "methodology": "USD value of stablecoin transfers using adjusted single-direction transfer methodologies.",
@@ -196,6 +205,7 @@ class DefiLlama(BaseProvider):
             if start.isoformat() <= row_date <= end.isoformat():
                 rows.append({"date": row_date, "value": float(entry["price"])})
         return rows
+
     def _coingecko_solana_mints(self) -> Dict[str, str]:
         """CoinGecko id -> Solana mint, from CoinGecko's public coin list."""
         resp = self._session.get(
@@ -277,6 +287,16 @@ class DefiLlama(BaseProvider):
             .date()
             .isoformat()
         )
+
+    @staticmethod
+    def _read_path(entry: Dict[str, Any], path: List[str]) -> Optional[float]:
+        """Follow path through nested dicts; None when any key is missing."""
+        node: Any = entry
+        for key in path:
+            if not isinstance(node, dict) or key not in node:
+                return None
+            node = node[key]
+        return None if node is None else float(node)
 
     @staticmethod
     def _utc_today() -> str:
@@ -362,17 +382,19 @@ class DefiLlama(BaseProvider):
         )
 
         value_path = config.get("value_path")
-        if value_path:
+        value_paths = config.get("value_paths") or (
+            [value_path] if value_path else None
+        )
+        if value_paths:
             for entry in raw:
                 row_date = self._ts_to_date(int(entry.get("date", 0)))
                 if not (start_date <= row_date <= end_date):
                     continue
-                node: Any = entry
-                for key in value_path:
-                    node = node.get(key, {}) if isinstance(node, dict) else None
-                if node is None:
+                parts = [self._read_path(entry, path) for path in value_paths]
+                # A day missing any part would undercount the sum, so skip it
+                if any(part is None for part in parts):
                     continue
-                result.append({"date": row_date, "value": float(node)})
+                result.append({"date": row_date, "value": sum(parts)})
         elif config.get("venues"):
             chart = raw["chart"] if isinstance(raw, dict) and "chart" in raw else raw
             for ts, protocols in chart:
@@ -469,6 +491,7 @@ class DefiLlama(BaseProvider):
             )
 
         stablecoin_metric_map = {
+            "stablecoin_total_supply": StablecoinMetricType.TOTAL_SUPPLY,
             "stablecoin_circulating_supply": StablecoinMetricType.CIRCULATING_SUPPLY,
             "stablecoin_transfer_volume": StablecoinMetricType.TRANSFER_VOLUME,
             "stablecoin_count": StablecoinMetricType.COUNT,
