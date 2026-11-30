@@ -3,16 +3,18 @@
 Collect and benchmark Solana on-chain metrics across multiple data providers.
 This project standardizes provider responses into typed models with unit and integration tests.
 
-## Backfill Requests 
-Please create a ticket in [issues](https://github.com/solana-foundation/solana-data-aggregator/issues). 
-
-Backflow requests are processed on the 1st of every month. 
-
-Prefix the with `[Backfill]` indicating the following: 
+## Backfill Requests
+Please open a [backfill request](https://github.com/solana-foundation/solana-data-aggregator/issues/new?template=backfill-request.yml) indicating the following:
 
 * Provider
 * Metric(s) and/or "All"
+* Date range
 * Reason
+
+Backfill requests are processed on the 1st of every month.
+
+## Default-On Requests
+If you believe a provider should be shown by default on [solana.com/data](https://solana.com/data), please open a [default-on request](https://github.com/solana-foundation/solana-data-aggregator/issues/new?template=default-on-request.yml).
 
 ## Requirements
 - Python 3.12+

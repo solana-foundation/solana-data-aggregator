@@ -1,0 +1,34 @@
+name: Backfill request
+description: Request a correction to a provider's historical data on solana.com/data.
+title: "[Backfill] "
+body:
+  - type: input
+    id: provider
+    attributes:
+      label: Provider
+      placeholder: e.g. Top Ledger
+    validations:
+      required: true
+  - type: input
+    id: metrics
+    attributes:
+      label: Metric(s)
+      description: As named on solana.com/data, or "All".
+      placeholder: e.g. DEX Volume
+    validations:
+      required: true
+  - type: input
+    id: date-range
+    attributes:
+      label: Date range
+      description: UTC dates, or "All" for the full history.
+      placeholder: e.g. 2026-07-01 to 2026-09-30
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: Reason
+      description: What was wrong or has changed.
+    validations:
+      required: true
