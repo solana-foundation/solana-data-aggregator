@@ -1,0 +1,33 @@
+name: Default-on request
+description: Request that a provider be shown by default on solana.com/data.
+title: "[Default-on] "
+body:
+  - type: input
+    id: provider
+    attributes:
+      label: Provider
+      placeholder: e.g. Top Ledger
+    validations:
+      required: true
+  - type: dropdown
+    id: tabs
+    attributes:
+      label: Tab(s)
+      description: Where the provider should be on by default.
+      multiple: true
+      options:
+        - Overview
+        - Network
+        - Stablecoins
+        - DeFi
+        - Lending
+        - Perps
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: Reason
+      description: Why the provider should be shown by default?
+    validations:
+      required: true
