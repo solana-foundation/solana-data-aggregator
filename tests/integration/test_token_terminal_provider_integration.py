@@ -62,6 +62,7 @@ def test_get_validator_count_live_api() -> None:
 @pytest.mark.parametrize(
     ("metric", "metric_type", "low", "high"),
     [
+        ("overview_app_revenue", OverviewMetricType.APP_REVENUE, 10_000, 100_000_000),
         ("overview_slots", OverviewMetricType.SLOTS, 150_000, 250_000),
         (
             "overview_non_vote_tx_count_success",
