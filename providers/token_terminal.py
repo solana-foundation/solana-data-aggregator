@@ -21,6 +21,16 @@ class TokenTerminal(BaseProvider):
     """Fetch metrics from the Token Terminal v2 API."""
 
     METRIC_MAP: Dict[str, Dict[str, Any]] = {
+        "overview_app_revenue": {
+            "metric_id": "revenue",
+            "methodology": (
+                "Daily USD revenue retained by Token Terminal-covered applications "
+                "on Solana, summed across projects and their products. Excludes "
+                "Solana L1 revenue. Includes stablecoin issuers' revenue attributed "
+                "to Solana, including reserve income. Coverage expands as new application "
+                "revenue becomes available in Token Terminal."
+            ),
+        },
         "overview_tx_count_total": {
             "metric_id": "transaction_count",
             "date_field": "timestamp",
@@ -215,6 +225,7 @@ class TokenTerminal(BaseProvider):
     }
 
     _OVERVIEW_METRIC_TYPE_MAP: Dict[str, OverviewMetricType] = {
+        "overview_app_revenue": OverviewMetricType.APP_REVENUE,
         "overview_tx_count_total": OverviewMetricType.TX_COUNT_TOTAL,
         "overview_tx_count_vote": OverviewMetricType.TX_COUNT_VOTE,
         "overview_sol_price": OverviewMetricType.SOL_PRICE,
@@ -478,6 +489,42 @@ class TokenTerminal(BaseProvider):
                 result.append({"date": date, "value": sum(counts.values())})
         return result
 
+    def _fetch_app_revenue(
+        self, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        rows = self._response_rows(
+            self._get(
+                "/metrics/revenue",
+                params={
+                    "project_ids": "all",
+                    "chain_ids": "solana",
+                    "start": start_date,
+                    "end": end_date,
+                },
+            )
+        )
+        daily: Dict[str, Dict[str, float]] = {}
+        for row in rows:
+            date = str(row.get("timestamp", ""))[:10]
+            if not start_date <= date <= end_date:
+                continue
+            if row.get("chain_id") != "solana":
+                raise ValueError("Unexpected chain in application revenue rows")
+            project = row["project_id"]
+            if project == self.PROJECT:
+                continue
+            value = row.get("value")
+            if value is None or not math.isfinite(float(value)):
+                raise ValueError("Invalid application revenue value")
+            series = daily.setdefault(date, {})
+            if project in series:
+                raise ValueError("Duplicate application revenue project row")
+            series[project] = float(value)
+        return [
+            {"date": date, "value": sum(projects.values())}
+            for date, projects in sorted(daily.items())
+        ]
+
     def _fetch_count_rows(
         self, metric: str, start_date: str, end_date: str
     ) -> List[Dict[str, Any]]:
@@ -600,6 +647,8 @@ class TokenTerminal(BaseProvider):
     ) -> List[Dict[str, Any]]:
         """Return normalized {"date": str, "value": float} records for the given range (both dates inclusive)."""
         config = self.METRIC_MAP[metric]
+        if metric == "overview_app_revenue":
+            return self._fetch_app_revenue(start_date, end_date)
         if metric in self._LENDING_METRIC_TYPE_MAP:
             field = config["field"]
             return [
