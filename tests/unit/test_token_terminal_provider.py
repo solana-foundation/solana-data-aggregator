@@ -786,3 +786,41 @@ def test_dex_trades_reject_duplicate_project_rows():
     with patch.object(provider, "_get", side_effect=_dex_trade_get(rows, rows)):
         with pytest.raises(ValueError, match="Duplicate DEX project metric row"):
             provider.fetch_rows("defi_dex_transactions", "2026-11-09", "2026-11-09")
+
+
+def test_dex_volume_by_app_keeps_spot_dex_projects_only():
+    provider = TokenTerminal(api_key="test-key")
+    rows = [
+        _count_row("orca", "2026-11-09", "200"),
+        _count_row("meteora", "2026-11-09", 150.5),
+        _count_row("meteora", "2026-11-10", 0),  # no volume
+        _count_row("jupiter", "2026-11-09", 900),  # aggregator
+        _count_row("perps", "2026-11-09", 500),  # derivatives
+        _count_row("nonexchange", "2026-11-09", 100),  # not an exchange
+        _count_row("orca", "2026-11-08", 10),  # before range
+    ]
+    with patch.object(provider, "_get", side_effect=_count_get(rows)) as get:
+        result = provider.fetch_dex_volume_by_app("2026-11-09", "2026-11-10")
+
+    params = get.call_args_list[-1].kwargs["params"]
+    assert get.call_args_list[-1].args[0] == "/metrics/trading_volume"
+    assert params["chain_ids"] == "solana"
+    assert result == [
+        {"date": "2026-11-09", "app_name": "orca", "value": 200.0},
+        {"date": "2026-11-09", "app_name": "meteora", "value": 150.5},
+    ]
+
+
+def test_dex_volume_by_app_rejects_other_chains_and_invalid_values():
+    provider = TokenTerminal(api_key="test-key")
+    other_chain = [_count_row("orca", "2026-11-09", 1, chain="ethereum")]
+    with patch.object(provider, "_get", side_effect=_count_get(other_chain)):
+        with pytest.raises(ValueError, match="Unexpected chain"):
+            provider.fetch_dex_volume_by_app("2026-11-09", "2026-11-09")
+
+    invalid = [_count_row("orca", "2026-11-09", float("nan"))]
+    with patch.object(provider, "_get", side_effect=_count_get(invalid)):
+        with pytest.raises(ValueError, match="Invalid DEX metric value"):
+            provider.fetch_dex_volume_by_app("2026-11-09", "2026-11-09")
+
+

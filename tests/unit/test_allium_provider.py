@@ -318,3 +318,34 @@ class TestFetchStablecoinSupplyByToken:
                 "value": 2e9,
             },
         ]
+
+
+# ---------------------------------------------------------------------------
+# Allium — fetch_dex_volume_by_app
+# ---------------------------------------------------------------------------
+
+
+class TestFetchDexVolumeByApp:
+    def test_groups_per_project_in_monthly_chunks(self, provider: Allium) -> None:
+        january = [
+            {"date": "2026-01-31", "project": "pumpswap", "volume_usd": 4e8},
+            {"date": "2026-01-31", "project": "orca", "volume_usd": None},
+        ]
+        february = [
+            {"date": "2026-02-01", "project": "raydium", "volume_usd": 3e8},
+        ]
+        with patch.object(
+            provider, "_run_sql", side_effect=[january, february]
+        ) as run_sql:
+            rows = provider.fetch_dex_volume_by_app("2026-01-31", "2026-02-01")
+
+        # One query per month, each limited to that month's part of the range
+        first_sql, second_sql = (call.args[0] for call in run_sql.call_args_list)
+        assert "solana.dex.trades_enriched" in first_sql
+        assert "SUM(usd_amount_adjusted)" in first_sql
+        assert "'2026-01-31'" in first_sql
+        assert "'2026-02-01'" in second_sql
+        assert rows == [
+            {"date": "2026-01-31", "app_name": "pumpswap", "value": 4e8},
+            {"date": "2026-02-01", "app_name": "raydium", "value": 3e8},
+        ]
