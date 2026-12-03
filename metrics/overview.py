@@ -17,6 +17,7 @@ class OverviewMetricType(str, Enum):
     FEE_PAYERS = "fee_payers"
     SOL_PRICE = "sol_price"
     FEES = "fees"
+    NON_VOTE_TRANSACTION_FEE_MEDIAN = "non_vote_transaction_fee_median"
     TX_COUNT_TOTAL = "tx_count_total"
     TX_COUNT_VOTE = "tx_count_vote"
     TX_COUNT_NON_VOTE_SUCCESS = "non_vote_tx_count_success"
@@ -26,6 +27,11 @@ class OverviewMetricType(str, Enum):
 
 
 _METRIC_METADATA: dict[OverviewMetricType, dict[str, str]] = {
+    OverviewMetricType.NON_VOTE_TRANSACTION_FEE_MEDIAN: {
+        "name": "Median Non-vote Transaction Fee",
+        "unit": "USD",
+        "description": "Daily median fee for successful and failed non-vote transactions on Solana in USD",
+    },
     OverviewMetricType.SLOTS: {
         "name": "Slots",
         "unit": "Count",

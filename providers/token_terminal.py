@@ -18,9 +18,18 @@ from providers.base import BaseProvider
 
 
 class TokenTerminal(BaseProvider):
-    """Fetch metrics from the Token Terminal v2 API."""
+    """Fetch metrics from the Token Terminal API."""
 
     METRIC_MAP: Dict[str, Dict[str, Any]] = {
+        "overview_non_vote_transaction_fee_median": {
+            "metric_id": "non_vote_transaction_fee_median",
+            "methodology": (
+                "Daily approximate median base plus priority fee in USD across "
+                "successful and failed non-vote transactions. Excludes votes and "
+                "Jito tips. Coverage starts 2025-01-01. Missing days are omitted; "
+                "longer-period averages are averages of daily medians."
+            ),
+        },
         "overview_app_revenue": {
             "metric_id": "revenue",
             "methodology": (
@@ -225,6 +234,7 @@ class TokenTerminal(BaseProvider):
     }
 
     _OVERVIEW_METRIC_TYPE_MAP: Dict[str, OverviewMetricType] = {
+        "overview_non_vote_transaction_fee_median": OverviewMetricType.NON_VOTE_TRANSACTION_FEE_MEDIAN,
         "overview_app_revenue": OverviewMetricType.APP_REVENUE,
         "overview_tx_count_total": OverviewMetricType.TX_COUNT_TOTAL,
         "overview_tx_count_vote": OverviewMetricType.TX_COUNT_VOTE,
@@ -286,7 +296,11 @@ class TokenTerminal(BaseProvider):
         return os.environ.get("TOKEN_TERMINAL_API_KEY")
 
     def _get(self, endpoint: str, *, params: Optional[Dict[str, Any]] = None) -> Any:
-        url = f"{self.base_url}{endpoint}"
+        url = (
+            endpoint
+            if endpoint.startswith("https://")
+            else f"{self.base_url}{endpoint}"
+        )
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Accept": "application/json",
@@ -489,6 +503,31 @@ class TokenTerminal(BaseProvider):
                 result.append({"date": date, "value": sum(counts.values())})
         return result
 
+    def _fetch_non_vote_fee_median(
+        self, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        params = {
+            "metric_id": "non_vote_transaction_fee_median",
+            "start": start_date,
+            "end": end_date,
+            "granularity": "day",
+        }
+        result = []
+        while True:
+            body = self._get(
+                "https://api.tokenterminal.com/v3/projects/solana/custom-metrics",
+                params=params,
+            )
+            for row in self._response_rows(body):
+                date = str(row.get("timestamp", ""))[:10]
+                value = row.get("value")
+                if start_date <= date <= end_date and value is not None:
+                    result.append({"date": date, "value": float(value)})
+            token = body.get("next_page_token")
+            if not token:
+                return sorted(result, key=lambda row: row["date"])
+            params["page_token"] = token
+
     def _fetch_app_revenue(
         self, start_date: str, end_date: str
     ) -> List[Dict[str, Any]]:
@@ -647,6 +686,8 @@ class TokenTerminal(BaseProvider):
     ) -> List[Dict[str, Any]]:
         """Return normalized {"date": str, "value": float} records for the given range (both dates inclusive)."""
         config = self.METRIC_MAP[metric]
+        if metric == "overview_non_vote_transaction_fee_median":
+            return self._fetch_non_vote_fee_median(start_date, end_date)
         if metric == "overview_app_revenue":
             return self._fetch_app_revenue(start_date, end_date)
         if metric in self._LENDING_METRIC_TYPE_MAP:
