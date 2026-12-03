@@ -583,3 +583,89 @@ def test_fetch_dex_volume_by_app_reads_chart_key() -> None:
         rows = provider.fetch_dex_volume_by_app("2026-01-01", "2026-01-01")
     assert rows == [{"date": "2026-01-01", "app_name": "Orca", "value": 2e8}]
 
+
+def test_fetch_dex_volume_by_app_stops_at_yesterday() -> None:
+    provider = DefiLlama(api_key="")
+    chart = [
+        [1796083200, {"Orca": 2e8}],  # 2026-12-01
+        [1796169600, {"Orca": 1.9e8}],  # 2026-12-02, still in progress
+    ]
+    with (
+        patch.object(DefiLlama, "_utc_today", return_value="2026-12-02"),
+        patch.object(provider._session, "get", return_value=_make_mock_resp(chart)),
+    ):
+        rows = provider.fetch_dex_volume_by_app("2026-12-01", "2026-12-02")
+    assert rows == [{"date": "2026-12-01", "app_name": "Orca", "value": 2e8}]
+
+
+# DEX volume chart: [timestamp, value] per day. 2026-12-02 is "today" in these tests.
+_DEX_VOLUME_TO_TODAY = [
+    [1795996800, 1_100.0],  # 2026-11-30
+    [1796083200, 1_200.0],  # 2026-12-01
+    [1796169600, 1_190.0],  # 2026-12-02, still in progress
+]
+
+
+def test_fetch_rows_dex_volume_stops_at_yesterday() -> None:
+    # Today's row repeats yesterday's value for many protocols until it updates.
+    provider = DefiLlama()
+
+    with (
+        patch.object(DefiLlama, "_utc_today", return_value="2026-12-02"),
+        patch.object(
+            provider._session,
+            "get",
+            return_value=_make_mock_resp(_DEX_VOLUME_TO_TODAY),
+        ),
+    ):
+        rows = provider.fetch_rows("defi_dex_volume", "2026-11-30", "2026-12-02")
+
+    assert rows == [
+        {"date": "2026-11-30", "value": 1_100.0},
+        {"date": "2026-12-01", "value": 1_200.0},
+    ]
+
+
+@pytest.mark.parametrize(
+    "metric",
+    [
+        "defi_dex_volume",
+        "defi_dex_count",
+        "overview_app_revenue",
+        "perps_trading_volume",
+        "perps_open_interest_single_sided",
+        "perps_venue_count",
+    ],
+)
+def test_fetch_rows_daily_metrics_return_nothing_for_today(metric: str) -> None:
+    provider = DefiLlama()
+
+    with (
+        patch.object(DefiLlama, "_utc_today", return_value="2026-12-02"),
+        patch.object(provider._session, "get") as mock_get,
+    ):
+        rows = provider.fetch_rows(metric, "2026-12-02", "2026-12-02")
+
+    assert rows == []
+    mock_get.assert_not_called()
+
+
+def test_fetch_rows_stablecoin_supply_keeps_today() -> None:
+    # Supply is a balance, not a daily total, so today's row is kept.
+    provider = DefiLlama()
+    raw = [
+        {
+            "date": "1796169600",
+            "totalCirculating": {"peggedUSD": 12_000_000_000.0},
+        },  # 2026-12-02
+    ]
+
+    with (
+        patch.object(DefiLlama, "_utc_today", return_value="2026-12-02"),
+        patch.object(provider._session, "get", return_value=_make_mock_resp(raw)),
+    ):
+        rows = provider.fetch_rows(
+            "stablecoin_circulating_supply", "2026-12-02", "2026-12-02"
+        )
+
+    assert rows == [{"date": "2026-12-02", "value": 12_000_000_000.0}]
