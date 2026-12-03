@@ -57,6 +57,22 @@ class TokenTerminal(BaseProvider):
                 "divided by the same daily SOL price used for their conversion."
             ),
         },
+        # Token Terminal serves the median only in USD; dividing by the same
+        # day's SOL price and scaling gives lamports. Its median matches
+        # successful non-vote transactions (checked against Allium), so unlike
+        # the other providers it excludes failed transactions.
+        "overview_median_fee": {
+            "metric_id": "transaction_fee_median,price",
+            "date_field": "timestamp",
+            "numerator_field": "transaction_fee_median",
+            "denominator_field": "price",
+            "value_scale": 1e9,
+            "methodology": (
+                "Median fee of successful non-vote transactions. Token Terminal's "
+                "USD median is divided by the same daily SOL price and converted "
+                "to lamports."
+            ),
+        },
         "overview_fee_payers": {
             "metric_id": "active_addresses_daily",
             "date_field": "timestamp",
@@ -230,6 +246,7 @@ class TokenTerminal(BaseProvider):
         "overview_tx_count_vote": OverviewMetricType.TX_COUNT_VOTE,
         "overview_sol_price": OverviewMetricType.SOL_PRICE,
         "overview_fees": OverviewMetricType.FEES,
+        "overview_median_fee": OverviewMetricType.MEDIAN_FEE,
         "overview_fee_payers": OverviewMetricType.FEE_PAYERS,
         "overview_non_vote_tx_count_success": OverviewMetricType.TX_COUNT_NON_VOTE_SUCCESS,
         "overview_non_vote_tx_count_failed": OverviewMetricType.TX_COUNT_NON_VOTE_FAILED,
@@ -701,7 +718,9 @@ class TokenTerminal(BaseProvider):
                 result.append(
                     {
                         "date": row_date,
-                        "value": float(numerator) / denominator_value,
+                        "value": float(numerator)
+                        / denominator_value
+                        * config.get("value_scale", 1),
                     }
                 )
                 continue

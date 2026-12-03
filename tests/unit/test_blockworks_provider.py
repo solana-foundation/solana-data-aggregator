@@ -321,6 +321,26 @@ def test_fetch_rows_compute_units_reads_block_date_chart() -> None:
     assert mock_get.call_args.kwargs["params"]["order_by"] == "block_date"
 
 
+def test_fetch_rows_median_fee_scales_sol_to_lamports() -> None:
+    provider = Blockworks(api_key="key")
+    rows = [
+        {"date": "2026-12-01T00:00:00+00:00", "fee_median": 0.0000056986},
+        {"date": "2026-11-30T00:00:00+00:00", "fee_median": 0.0000056033},
+        {"date": "2026-11-29T00:00:00+00:00", "fee_median": None},
+    ]
+
+    with patch.object(
+        provider._session, "get", return_value=_chart_response(rows)
+    ) as mock_get:
+        result = provider.fetch_rows("overview_median_fee", "2026-11-29", "2026-12-01")
+
+    assert [r["date"] for r in result] == ["2026-11-30", "2026-12-01"]
+    assert result[0]["value"] == pytest.approx(5603.3)
+    assert result[1]["value"] == pytest.approx(5698.6)
+    assert mock_get.call_args.args[0].endswith("/v1/charts/5991/data")
+    assert mock_get.call_args.kwargs["params"]["order_by"] == "date"
+
+
 def test_fetch_rows_dex_count_counts_distinct_exchanges_per_day() -> None:
     provider = Blockworks(api_key="key")
     rows = [
