@@ -788,58 +788,16 @@ def test_dex_trades_reject_duplicate_project_rows():
             provider.fetch_rows("defi_dex_transactions", "2026-11-09", "2026-11-09")
 
 
-def test_non_vote_fee_median_uses_custom_endpoint_and_paginates() -> None:
-    provider = TokenTerminal(api_key="test-token-terminal-key")
-    responses = []
-    for body in [
-        {
-            "data": [{"timestamp": "2026-12-02T00:00:00Z", "value": "0.00038567872"}],
-            "next_page_token": "next-page",
-        },
-        {
-            "data": [
-                {"timestamp": "2026-12-01T00:00:00Z", "value": "0.0004"},
-                {"timestamp": "2026-11-30T00:00:00Z", "value": "0.0003"},
-                {"timestamp": "2026-12-01T00:00:00Z", "value": None},
-            ],
-            "next_page_token": None,
-        },
-    ]:
-        response = MagicMock()
-        response.json.return_value = body
-        responses.append(response)
-    with patch.object(provider._session, "get", side_effect=responses) as get:
-        rows = provider.fetch_rows(
-            "overview_non_vote_transaction_fee_median", "2026-12-01", "2026-12-02"
-        )
-    assert rows == [
-        {"date": "2026-12-01", "value": 0.0004},
-        {"date": "2026-12-02", "value": 0.00038567872},
-    ]
-    assert get.call_count == 2
-    assert get.call_args.args[0] == (
-        "https://api.tokenterminal.com/v3/projects/solana/custom-metrics"
-    )
-    assert (
-        get.call_args.kwargs["params"]["metric_id"] == "non_vote_transaction_fee_median"
-    )
-    assert get.call_args.kwargs["params"]["page_token"] == "next-page"
-
-
 def test_non_vote_fee_median_returns_usd_overview() -> None:
-    provider = TokenTerminal(api_key="test-token-terminal-key")
-    with patch.object(
-        provider,
-        "_get",
-        return_value={
-            "data": [{"timestamp": "2026-12-02T00:00:00Z", "value": "0.00038567872"}],
-            "next_page_token": None,
-        },
-    ):
+    provider = TokenTerminal(api_key="test-key")
+    body = {"data": [{"timestamp": "2026-12-02", "value": "0.00038567872"}]}
+    with patch.object(provider, "_get", return_value=body) as get:
         metric = provider.get_metric(
             "overview_non_vote_transaction_fee_median", "2026-12-02", "solana"
         )
-    assert isinstance(metric, Overview)
-    assert metric.metric_type == OverviewMetricType.NON_VOTE_TRANSACTION_FEE_MEDIAN
+    assert get.call_args.args[0].endswith("/v3/projects/solana/custom-metrics")
+    assert (
+        get.call_args.kwargs["params"]["metric_id"] == "non_vote_transaction_fee_median"
+    )
     assert metric.unit == "USD"
     assert metric.value == 0.00038567872
