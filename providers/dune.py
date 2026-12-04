@@ -13,7 +13,7 @@ from metrics.defi import Defi, DefiMetricType
 from metrics.network import Network, NetworkMetricType
 from metrics.overview import Overview, OverviewMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
-from providers.base import BaseProvider, stablecoin_supply_rows
+from providers.base import BaseProvider, app_volume_rows, stablecoin_supply_rows
 
 
 class Dune(BaseProvider):
@@ -371,6 +371,19 @@ class Dune(BaseProvider):
         ORDER BY day ASC
     """
 
+    DEX_VOLUME_BY_APP_SQL = """
+        SELECT
+            block_date,
+            project,
+            SUM(amount_usd) AS volume_usd
+        FROM dex_solana.trades
+        WHERE block_month BETWEEN DATE_TRUNC('month', DATE '{start_date}') AND DATE '{end_date}'
+          AND block_time >= TIMESTAMP '{start_date}'
+          AND block_time < TIMESTAMP '{end_date}' + INTERVAL '1' DAY
+        GROUP BY 1, 2
+        ORDER BY 1 ASC
+    """
+
     def __init__(
         self,
         *,
@@ -479,6 +492,26 @@ class Dune(BaseProvider):
             mint_field="token_address",
             token_field="token_symbol",
             value_field="circulating_supply_usd",
+            start_date=start_date,
+            end_date=end_date,
+        )
+
+    def fetch_dex_volume_by_app(
+        self, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        """DEX volume (USD) per app per day, both dates inclusive.
+
+        Returns {"date", "app_name", "value"} records, app_name being Dune's
+        project; summing value per date gives the defi_dex_volume metric.
+        """
+        raw_rows = self._run_sql(
+            self.DEX_VOLUME_BY_APP_SQL.format(start_date=start_date, end_date=end_date)
+        )
+        return app_volume_rows(
+            raw_rows,
+            date_field="block_date",
+            app_field="project",
+            value_field="volume_usd",
             start_date=start_date,
             end_date=end_date,
         )

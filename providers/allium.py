@@ -14,7 +14,7 @@ from metrics.lending import Lending, LendingMetricType
 from metrics.network import Network, NetworkMetricType
 from metrics.overview import Overview, OverviewMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
-from providers.base import BaseProvider, stablecoin_supply_rows
+from providers.base import BaseProvider, app_volume_rows, stablecoin_supply_rows
 
 
 class Allium(BaseProvider):
@@ -413,6 +413,18 @@ class Allium(BaseProvider):
         ORDER BY date
     """
 
+    DEX_VOLUME_BY_APP_SQL = """
+        SELECT
+            block_timestamp::date AS date,
+            project,
+            SUM(usd_amount_adjusted) AS volume_usd
+        FROM solana.dex.trades_enriched
+        WHERE block_timestamp >= '{start_date}'
+          AND block_timestamp < DATEADD('day', 1, '{end_date}')
+        GROUP BY 1, 2
+        ORDER BY 1
+    """
+
     def __init__(self, *, api_key: Optional[str] = None) -> None:
         resolved_api_key = api_key or self._resolve_api_key()
         if not resolved_api_key:
@@ -566,6 +578,27 @@ class Allium(BaseProvider):
             mint_field="token_address",
             token_field="token_symbol",
             value_field="usd",
+            start_date=start_date,
+            end_date=end_date,
+        )
+
+    def fetch_dex_volume_by_app(
+        self, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        """Wash-adjusted DEX volume (USD) per app per day, both dates inclusive.
+
+        Returns {"date", "app_name", "value"} records, app_name being Allium's
+        project; summing value per date gives the defi_dex_volume metric.
+        """
+        # Monthly chunks keep each scan of the trades table small.
+        raw_rows = self._run_sql_chunked(
+            self.DEX_VOLUME_BY_APP_SQL, start_date, end_date
+        )
+        return app_volume_rows(
+            raw_rows,
+            date_field="date",
+            app_field="project",
+            value_field="volume_usd",
             start_date=start_date,
             end_date=end_date,
         )

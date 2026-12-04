@@ -548,3 +548,38 @@ def test_get_metric_stablecoin_count_for_past_date_is_none() -> None:
         result = provider.get_metric("stablecoin_count", "2025-01-01", "solana")
 
     assert result is None
+
+
+def test_fetch_dex_volume_by_app_flattens_protocol_breakdown() -> None:
+    provider = DefiLlama(api_key="")
+    day1 = int(datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc).timestamp())
+    day2 = day1 + 86400
+    day0 = day1 - 86400
+    chart = [
+        [day0, {"Raydium AMM": 9.0}],  # before range
+        [day1, {"Raydium AMM": 3e8, "Orca": 2e8, "Saber": 0, "Old DEX": None}],
+        [day2, {"Raydium AMM": 2.5e8}],
+    ]
+    with patch.object(
+        provider._session, "get", return_value=_make_mock_resp(chart)
+    ) as mock_get:
+        rows = provider.fetch_dex_volume_by_app("2026-01-01", "2026-01-02")
+
+    assert mock_get.call_args.args[0].endswith(
+        "/api/v2/chart/dexs/chain/solana/protocol-breakdown"
+    )
+    assert rows == [
+        {"date": "2026-01-01", "app_name": "Raydium AMM", "value": 3e8},
+        {"date": "2026-01-01", "app_name": "Orca", "value": 2e8},
+        {"date": "2026-01-02", "app_name": "Raydium AMM", "value": 2.5e8},
+    ]
+
+
+def test_fetch_dex_volume_by_app_reads_chart_key() -> None:
+    provider = DefiLlama(api_key="")
+    day1 = int(datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc).timestamp())
+    payload = {"chart": [[day1, {"Orca": 2e8}]]}
+    with patch.object(provider._session, "get", return_value=_make_mock_resp(payload)):
+        rows = provider.fetch_dex_volume_by_app("2026-01-01", "2026-01-01")
+    assert rows == [{"date": "2026-01-01", "app_name": "Orca", "value": 2e8}]
+

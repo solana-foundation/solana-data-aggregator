@@ -13,7 +13,7 @@ from metrics.lending import Lending, LendingMetricType
 from metrics.overview import Overview, OverviewMetricType
 from metrics.perps import Perps, PerpsMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
-from providers.base import BaseProvider, stablecoin_supply_rows
+from providers.base import BaseProvider, app_volume_rows, stablecoin_supply_rows
 
 # Solana perp venues included in the perps metrics (DefiLlama protocol names in the
 # protocol-breakdown charts). GMX Solana is GmTrade. Pacifica is excluded: DefiLlama
@@ -273,6 +273,39 @@ class DefiLlama(BaseProvider):
             date_field="date",
             mint_field="mint",
             token_field="symbol",
+            value_field="value",
+            start_date=start_date,
+            end_date=end_date,
+        )
+
+    def fetch_dex_volume_by_app(
+        self, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        """DEX volume (USD) per app per day, both dates inclusive.
+
+        Reads the same protocol-breakdown chart as defi_dex_count. Returns
+        {"date", "app_name", "value"} records, app_name being DefiLlama's
+        protocol name. Ends at yesterday (UTC) at the latest: the current
+        day's row is partial, and many protocols repeat yesterday's value in it.
+        """
+        utc_yesterday = (
+            datetime.datetime.now(datetime.timezone.utc).date()
+            - datetime.timedelta(days=1)
+        ).isoformat()
+        end_date = min(end_date, utc_yesterday)
+        raw = self._get(
+            f"{self.base_url}{self.METRIC_MAP['defi_dex_count']['endpoint']}"
+        )
+        chart = raw["chart"] if isinstance(raw, dict) and "chart" in raw else raw
+        raw_rows = [
+            {"date": self._ts_to_date(int(ts)), "protocol": protocol, "value": value}
+            for ts, protocols in chart
+            for protocol, value in protocols.items()
+        ]
+        return app_volume_rows(
+            raw_rows,
+            date_field="date",
+            app_field="protocol",
             value_field="value",
             start_date=start_date,
             end_date=end_date,

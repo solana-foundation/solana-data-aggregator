@@ -42,6 +42,35 @@ def stablecoin_supply_rows(
     return result
 
 
+def app_volume_rows(
+    raw_rows: Iterable[Dict[str, Any]],
+    *,
+    date_field: str,
+    app_field: str,
+    value_field: str,
+    start_date: str,
+    end_date: str,
+) -> List[Dict[str, Any]]:
+    """Normalize per-app volume rows to {"date", "app_name", "value"}.
+
+    Shared by the providers' fetch_dex_volume_by_app. Rows outside
+    [start_date, end_date], without an app name, or without a positive value
+    are dropped (no volume that day, or bad data). The app name is kept as the
+    provider reports it, only trimmed, so each provider's naming is preserved.
+    """
+    result = []
+    for row in raw_rows:
+        row_date = str(row.get(date_field, ""))[:10]
+        app = str(row.get(app_field) or "").strip()
+        value = row.get(value_field)
+        if not row_date or not (start_date <= row_date <= end_date):
+            continue
+        if not app or value is None or float(value) <= 0:
+            continue
+        result.append({"date": row_date, "app_name": app, "value": float(value)})
+    return result
+
+
 class BaseProvider(ABC):
     """Base interface all providers must implement."""
 

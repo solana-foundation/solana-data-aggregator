@@ -14,7 +14,7 @@ from metrics.lending import Lending, LendingMetricType
 from metrics.network import Network, NetworkMetricType
 from metrics.overview import Overview, OverviewMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
-from providers.base import BaseProvider
+from providers.base import BaseProvider, app_volume_rows
 
 
 class TokenTerminal(BaseProvider):
@@ -498,6 +498,57 @@ class TokenTerminal(BaseProvider):
             if counts and metrics.get("trading_volume") and required <= counts.keys():
                 result.append({"date": date, "value": sum(counts.values())})
         return result
+
+    def fetch_dex_volume_by_app(
+        self, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        """DEX volume (USD) per app per day, both dates inclusive.
+
+        Per-project Solana trading_volume for the _dex_projects() universe
+        (exchange minus derivatives and DEX aggregators); summed per day it
+        equals ecosystem_dex_trading_volume, our defi_dex_volume. Returns
+        {"date", "app_name", "value"} records, app_name being Token Terminal's
+        project_id. Ends at yesterday (UTC) at the latest.
+        """
+        utc_yesterday = (
+            datetime.datetime.now(datetime.timezone.utc).date()
+            - datetime.timedelta(days=1)
+        ).isoformat()
+        end_date = min(end_date, utc_yesterday)
+        if start_date > end_date:
+            return []
+        universe = self._dex_projects()
+        rows = self._count_data(
+            self._get(
+                "/metrics/trading_volume",
+                params={
+                    "project_ids": "all",
+                    "chain_ids": "solana",
+                    "start": start_date,
+                    "end": end_date,
+                },
+            )
+        )
+        if not isinstance(rows, list):
+            raise ValueError("Missing DEX metric rows")
+        raw_rows = []
+        for row in rows:
+            if row.get("chain_id") != "solana":
+                raise ValueError("Unexpected chain in DEX metric rows")
+            if row.get("project_id") not in universe:
+                continue
+            value = row.get("value")
+            if value is not None and not math.isfinite(float(value)):
+                raise ValueError("Invalid DEX metric value")
+            raw_rows.append(row)
+        return app_volume_rows(
+            raw_rows,
+            date_field="timestamp",
+            app_field="project_id",
+            value_field="value",
+            start_date=start_date,
+            end_date=end_date,
+        )
 
     def _fetch_app_revenue(
         self, start_date: str, end_date: str
