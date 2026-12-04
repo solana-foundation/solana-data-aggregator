@@ -57,14 +57,14 @@ class TokenTerminal(BaseProvider):
                 "divided by the same daily SOL price used for their conversion."
             ),
         },
-        # Token Terminal serves the median in USD. It matches successful
-        # non-vote transactions (checked against Allium), so unlike the other
-        # providers it excludes failed transactions.
+        # Token Terminal serves the median in USD. non_vote_transaction_fee_median
+        # covers successful and failed non-vote transactions (from 2025-01-01);
+        # transaction_fee_median covers successful ones only.
         "overview_median_fee": {
-            "metric_id": "transaction_fee_median",
+            "metric_id": "non_vote_transaction_fee_median",
             "date_field": "timestamp",
-            "value_field": "transaction_fee_median",
-            "methodology": "Median fee of successful non-vote transactions, in USD.",
+            "value_field": "non_vote_transaction_fee_median",
+            "methodology": "Approximate median fee of non-vote transactions (successful and failed), in USD.",
         },
         "overview_fee_payers": {
             "metric_id": "active_addresses_daily",

@@ -273,11 +273,11 @@ def test_overview_median_fee_returns_usd_median() -> None:
         [
             {
                 "timestamp": "2026-12-01T00:00:00.000Z",
-                "transaction_fee_median": 0.000385523,
+                "non_vote_transaction_fee_median": 0.000385523,
             },
             {
                 "timestamp": "2026-11-30T00:00:00.000Z",
-                "transaction_fee_median": None,
+                "non_vote_transaction_fee_median": None,
             },
         ]
     )
@@ -287,7 +287,7 @@ def test_overview_median_fee_returns_usd_median() -> None:
 
     assert rows == [{"date": "2026-12-01", "value": pytest.approx(0.000385523)}]
     params = mock_get.call_args.kwargs["params"]
-    assert params["metric_ids"] == "transaction_fee_median"
+    assert params["metric_ids"] == "non_vote_transaction_fee_median"
 
 
 def _volume_provider(rows, unavailable=(), metric_id="asset_transfer_volume"):
