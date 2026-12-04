@@ -200,6 +200,40 @@ class Allium(BaseProvider):
                 ORDER BY day ASC
             """,
         },
+        "overview_median_fee": {
+            "date_field": "day",
+            "value_field": "median_fee_usd",
+            "chunked": True,
+            "methodology": "Median fee paid by non-vote transactions (successful and failed), converted from lamports to USD at the day's average hourly SOL price.",
+            "sql": """
+                WITH fees AS (
+                    SELECT
+                        block_timestamp::DATE AS day,
+                        MEDIAN(fee) AS median_fee_lamports
+                    FROM solana.raw.nonvoting_transactions
+                    WHERE block_timestamp >= '{start_date}'
+                      AND block_timestamp < DATEADD('day', 1, '{end_date}')
+                    GROUP BY 1
+                ),
+                sol_price AS (
+                    SELECT
+                        timestamp::DATE AS day,
+                        AVG(price) AS price_usd
+                    FROM common.prices.hourly
+                    WHERE chain = 'solana'
+                      AND address = 'So11111111111111111111111111111111111111111'
+                      AND timestamp >= '{start_date}'
+                      AND timestamp < DATEADD('day', 1, '{end_date}')
+                    GROUP BY 1
+                )
+                SELECT
+                    f.day,
+                    f.median_fee_lamports / 1e9 * p.price_usd AS median_fee_usd
+                FROM fees f
+                JOIN sol_price p ON p.day = f.day
+                ORDER BY 1 ASC
+            """,
+        },
         "stablecoin_count": {
             "date_field": "date",
             "value_field": "distinct_usd_stablecoins",
@@ -585,6 +619,7 @@ class Allium(BaseProvider):
             "overview_fee_payers": OverviewMetricType.FEE_PAYERS,
             "overview_sol_price": OverviewMetricType.SOL_PRICE,
             "overview_fees": OverviewMetricType.FEES,
+            "overview_median_fee": OverviewMetricType.MEDIAN_FEE,
             "overview_tx_count_total": OverviewMetricType.TX_COUNT_TOTAL,
             "overview_tx_count_vote": OverviewMetricType.TX_COUNT_VOTE,
             "overview_non_vote_tx_count_success": OverviewMetricType.TX_COUNT_NON_VOTE_SUCCESS,

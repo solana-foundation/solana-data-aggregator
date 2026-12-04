@@ -181,6 +181,42 @@ class Dune(BaseProvider):
                 ORDER BY 1
             """,
         },
+        # solana.transactions holds non-vote transactions only (votes are in
+        # solana.vote_transactions). Trino has no exact median. prices.day is
+        # the average of the day's hourly prices; wSOL and native SOL share it.
+        "overview_median_fee": {
+            "date_field": "block_date",
+            "value_field": "median_fee_usd",
+            "performance": "large",
+            "timeout": 3600,
+            "methodology": "Approximate median (approx_percentile) of the fee paid by non-vote transactions (successful and failed), converted from lamports to USD at the day's average SOL price.",
+            "sql": """
+                WITH fees AS (
+                    SELECT
+                        block_date,
+                        approx_percentile(fee, 0.5) AS median_fee_lamports
+                    FROM solana.transactions
+                    WHERE block_date BETWEEN DATE '{start_date}' AND DATE '{end_date}'
+                    GROUP BY block_date
+                ),
+                sol_price AS (
+                    SELECT
+                        DATE(timestamp) AS block_date,
+                        AVG(price) AS price_usd
+                    FROM prices.day
+                    WHERE blockchain = 'solana'
+                      AND symbol = 'SOL'
+                      AND DATE(timestamp) BETWEEN DATE '{start_date}' AND DATE '{end_date}'
+                    GROUP BY DATE(timestamp)
+                )
+                SELECT
+                    f.block_date,
+                    f.median_fee_lamports / 1e9 * p.price_usd AS median_fee_usd
+                FROM fees f
+                JOIN sol_price p ON p.block_date = f.block_date
+                ORDER BY f.block_date ASC
+            """,
+        },
         "overview_tx_count_total": {
             "date_field": "block_date",
             "value_field": "total_txns",
@@ -502,6 +538,7 @@ class Dune(BaseProvider):
             "overview_fee_payers": OverviewMetricType.FEE_PAYERS,
             "overview_sol_price": OverviewMetricType.SOL_PRICE,
             "overview_fees": OverviewMetricType.FEES,
+            "overview_median_fee": OverviewMetricType.MEDIAN_FEE,
             "overview_tx_count_total": OverviewMetricType.TX_COUNT_TOTAL,
             "overview_tx_count_vote": OverviewMetricType.TX_COUNT_VOTE,
             "overview_non_vote_tx_count_success": OverviewMetricType.TX_COUNT_NON_VOTE_SUCCESS,

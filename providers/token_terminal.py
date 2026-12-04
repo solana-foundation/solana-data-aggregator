@@ -57,6 +57,15 @@ class TokenTerminal(BaseProvider):
                 "divided by the same daily SOL price used for their conversion."
             ),
         },
+        # Token Terminal serves the median in USD. non_vote_transaction_fee_median
+        # covers successful and failed non-vote transactions (from 2025-01-01);
+        # transaction_fee_median covers successful ones only.
+        "overview_median_fee": {
+            "metric_id": "non_vote_transaction_fee_median",
+            "date_field": "timestamp",
+            "value_field": "non_vote_transaction_fee_median",
+            "methodology": "Approximate median fee of non-vote transactions (successful and failed), in USD.",
+        },
         "overview_fee_payers": {
             "metric_id": "active_addresses_daily",
             "date_field": "timestamp",
@@ -230,6 +239,7 @@ class TokenTerminal(BaseProvider):
         "overview_tx_count_vote": OverviewMetricType.TX_COUNT_VOTE,
         "overview_sol_price": OverviewMetricType.SOL_PRICE,
         "overview_fees": OverviewMetricType.FEES,
+        "overview_median_fee": OverviewMetricType.MEDIAN_FEE,
         "overview_fee_payers": OverviewMetricType.FEE_PAYERS,
         "overview_non_vote_tx_count_success": OverviewMetricType.TX_COUNT_NON_VOTE_SUCCESS,
         "overview_non_vote_tx_count_failed": OverviewMetricType.TX_COUNT_NON_VOTE_FAILED,

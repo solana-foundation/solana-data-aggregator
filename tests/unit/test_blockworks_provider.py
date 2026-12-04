@@ -321,6 +321,26 @@ def test_fetch_rows_compute_units_reads_block_date_chart() -> None:
     assert mock_get.call_args.kwargs["params"]["order_by"] == "block_date"
 
 
+def test_fetch_rows_median_fee_reads_fee_median_usd() -> None:
+    provider = Blockworks(api_key="key")
+    resp = _timeseries_response(
+        "fee-median", [[1795996800, 0.00039960], [1796083200, 0.00041716]]
+    )
+
+    with patch.object(provider._session, "get", return_value=resp) as mock_get:
+        rows = provider.fetch_rows("overview_median_fee", "2026-11-30", "2026-12-01")
+
+    assert rows == [
+        {"date": "2026-11-30", "value": pytest.approx(0.00039960)},
+        {"date": "2026-12-01", "value": pytest.approx(0.00041716)},
+    ]
+    # Data API timeseries, not the old Charts API
+    assert mock_get.call_args.args[0] == (
+        f"https://api.blockworks.com/query/timeseries/blockchains/1d/{SOLANA_NETWORK_ID}"
+    )
+    assert mock_get.call_args.kwargs["params"]["selections"] == "fee-median"
+
+
 def test_fetch_rows_dex_count_counts_distinct_exchanges_per_day() -> None:
     provider = Blockworks(api_key="key")
     rows = [

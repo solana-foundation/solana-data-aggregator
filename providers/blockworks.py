@@ -98,6 +98,12 @@ class Blockworks(BaseProvider):
             "series": SOLANA_NETWORK_ID,
             "field": "transaction-fees-native",
         },
+        "overview_median_fee": {
+            "model": "blockchains",
+            "series": SOLANA_NETWORK_ID,
+            "field": "fee-median",
+            "methodology": "Median fee of non-vote transactions (successful and failed), in USD.",
+        },
         # Chart 2000 ("Solana: Compute Unit Usage", Solana - Onchain Activity)
         "overview_compute_units": {
             "chart_id": 2000,
@@ -495,6 +501,7 @@ class Blockworks(BaseProvider):
             "overview_fee_payers": OverviewMetricType.FEE_PAYERS,
             "overview_sol_price": OverviewMetricType.SOL_PRICE,
             "overview_fees": OverviewMetricType.FEES,
+            "overview_median_fee": OverviewMetricType.MEDIAN_FEE,
             "overview_compute_units": OverviewMetricType.COMPUTE_UNITS,
             "overview_app_revenue": OverviewMetricType.APP_REVENUE,
             "overview_non_vote_tx_count_success": OverviewMetricType.TX_COUNT_NON_VOTE_SUCCESS,
