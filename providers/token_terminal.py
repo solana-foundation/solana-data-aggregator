@@ -353,18 +353,10 @@ class TokenTerminal(BaseProvider):
     def fetch_stablecoin_supply_by_token(
         self, start_date: str, end_date: str
     ) -> List[Dict[str, Any]]:
-        """Return daily Solana circulating supply in USD, keyed by mint.
+        """Daily circulating supply in USD per Solana mint.
 
-        Only USD-pegged assets with one Solana mint can be mapped safely:
-        the bulk metric endpoint aggregates all Solana mints of an asset.
-        Assets with multiple mints are omitted rather than assigning their
-        combined supply to one mint. No coverage threshold is applied here.
+        Omit multi-mint assets: chain-level supply cannot be split by mint.
         """
-        datetime.date.fromisoformat(start_date)
-        datetime.date.fromisoformat(end_date)
-        if start_date > end_date:
-            raise ValueError("Start date must not follow end date")
-
         assets = {}
         seen_mints = set()
         for asset in self._usd_stablecoin_assets():
@@ -376,47 +368,35 @@ class TokenTerminal(BaseProvider):
             if len(mints) != 1:
                 continue
             mint = next(iter(mints))
-            if mint in seen_mints:
-                continue
-            seen_mints.add(mint)
-            assets[asset["asset_id"]] = (mint, asset.get("symbol"))
+            if mint not in seen_mints:
+                assets[asset["asset_id"]] = (mint, asset.get("symbol"))
+                seen_mints.add(mint)
+        if not assets:
+            return []
+        if len(assets) > 300:
+            raise ValueError("Stablecoin universe exceeds API asset limit")
 
-        raw_rows = []
-        seen = set()
-        asset_ids = sorted(assets)
-        for offset in range(0, len(asset_ids), 300):
-            batch = asset_ids[offset : offset + 300]
-            rows = self._response_rows(
-                self._get(
-                    "/metrics/asset_market_cap_circulating",
-                    params={
-                        "asset_ids": ",".join(batch),
-                        "chain_ids": "solana",
-                        "assets_bridged": "true",
-                        "start": start_date,
-                        "end": end_date,
-                    },
-                )
+        rows = self._response_rows(
+            self._get(
+                "/metrics/asset_market_cap_circulating",
+                params={
+                    "asset_ids": ",".join(sorted(assets)),
+                    "chain_ids": "solana",
+                    "assets_bridged": "true",
+                    "start": start_date,
+                    "end": end_date,
+                },
             )
-            for row in rows:
-                asset_id = row["asset_id"]
-                if asset_id not in batch or row.get("chain_id") != "solana":
-                    raise ValueError("Unexpected asset or chain in stablecoin supply")
-                date = str(row["timestamp"])[:10]
-                datetime.date.fromisoformat(date)
-                if not start_date <= date <= end_date or row.get("value") is None:
-                    continue
-                value = float(row["value"])
-                if not math.isfinite(value) or value < 0:
-                    raise ValueError("Invalid stablecoin supply")
-                mint, symbol = assets[asset_id]
-                key = (date, mint)
-                if key in seen:
-                    raise ValueError("Duplicate stablecoin supply row")
-                seen.add(key)
-                raw_rows.append(
-                    {"date": date, "mint": mint, "symbol": symbol, "value": value}
-                )
+        )
+        raw_rows = [
+            {
+                "date": row["timestamp"],
+                "mint": assets[row["asset_id"]][0],
+                "symbol": assets[row["asset_id"]][1],
+                "value": row["value"],
+            }
+            for row in rows
+        ]
         return stablecoin_supply_rows(
             raw_rows,
             date_field="date",
