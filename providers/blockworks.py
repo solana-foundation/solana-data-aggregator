@@ -105,13 +105,12 @@ class Blockworks(BaseProvider):
             "value_field": "avg_total_cu_per_block",
         },
         # Chart 5991 ("Solana: Transaction Fee Cost", Solana - Onchain Activity).
-        # fee_median is in SOL; scaled to lamports.
+        # fee_median_usd is Blockworks' own USD median (fee_median is in SOL).
         "overview_median_fee": {
             "chart_id": 5991,
             "date_field": "date",
-            "value_field": "fee_median",
-            "value_scale": 1e9,
-            "methodology": "Median fee of non-vote transactions (successful and failed), converted from SOL to lamports.",
+            "value_field": "fee_median_usd",
+            "methodology": "Median fee of non-vote transactions (successful and failed), in USD.",
         },
         # Chart 8213 ("Solana: DEX Aggregator Volume by DEX"): one row per DEX per day
         "defi_dex_count": {
@@ -276,7 +275,7 @@ class Blockworks(BaseProvider):
                 return None
             return numerator / denominator * config.get("value_scale", 1)
         value = row.get(config["value_field"])
-        return None if value is None else float(value) * config.get("value_scale", 1)
+        return None if value is None else float(value)
 
     def _fetch_chart_rows(
         self, config: Dict[str, Any], start_date: str, end_date: str

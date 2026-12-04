@@ -57,21 +57,14 @@ class TokenTerminal(BaseProvider):
                 "divided by the same daily SOL price used for their conversion."
             ),
         },
-        # Token Terminal serves the median only in USD; dividing by the same
-        # day's SOL price and scaling gives lamports. Its median matches
-        # successful non-vote transactions (checked against Allium), so unlike
-        # the other providers it excludes failed transactions.
+        # Token Terminal serves the median in USD. It matches successful
+        # non-vote transactions (checked against Allium), so unlike the other
+        # providers it excludes failed transactions.
         "overview_median_fee": {
-            "metric_id": "transaction_fee_median,price",
+            "metric_id": "transaction_fee_median",
             "date_field": "timestamp",
-            "numerator_field": "transaction_fee_median",
-            "denominator_field": "price",
-            "value_scale": 1e9,
-            "methodology": (
-                "Median fee of successful non-vote transactions. Token Terminal's "
-                "USD median is divided by the same daily SOL price and converted "
-                "to lamports."
-            ),
+            "value_field": "transaction_fee_median",
+            "methodology": "Median fee of successful non-vote transactions, in USD.",
         },
         "overview_fee_payers": {
             "metric_id": "active_addresses_daily",
@@ -718,9 +711,7 @@ class TokenTerminal(BaseProvider):
                 result.append(
                     {
                         "date": row_date,
-                        "value": float(numerator)
-                        / denominator_value
-                        * config.get("value_scale", 1),
+                        "value": float(numerator) / denominator_value,
                     }
                 )
                 continue

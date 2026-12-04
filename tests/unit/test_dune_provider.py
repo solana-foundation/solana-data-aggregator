@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from metrics.overview import OverviewMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
 from providers.dune import Dune
@@ -130,7 +132,7 @@ def test_fetch_stablecoin_supply_by_token_reads_circulating_supply_table() -> No
     ]
 
 
-def test_median_fee_returns_lamports_over_all_non_vote_transactions() -> None:
+def test_median_fee_returns_usd_over_all_non_vote_transactions() -> None:
     provider = Dune(api_key="key", poll_interval=0, timeout=5)
 
     post_resp = MagicMock()
@@ -144,7 +146,7 @@ def test_median_fee_returns_lamports_over_all_non_vote_transactions() -> None:
     results_resp = MagicMock()
     results_resp.raise_for_status = MagicMock()
     results_resp.json.return_value = {
-        "result": {"rows": [{"block_date": "2026-12-01", "median_fee_lamports": 5710}]}
+        "result": {"rows": [{"block_date": "2026-12-01", "median_fee_usd": 0.000418}]}
     }
 
     with (
@@ -154,10 +156,12 @@ def test_median_fee_returns_lamports_over_all_non_vote_transactions() -> None:
         result = provider.get_metric("overview_median_fee", "2026-12-01", "solana")
 
     assert result.metric_type == OverviewMetricType.MEDIAN_FEE
-    assert result.unit == "Lamports"
-    assert result.value == 5710.0
+    assert result.unit == "USD"
+    assert result.value == pytest.approx(0.000418)
     payload = mock_post.call_args.kwargs["json"]
     # solana.transactions is non-vote only; failed transactions are kept
     assert "FROM solana.transactions" in payload["sql"]
     assert "success" not in payload["sql"]
+    assert "/ 1e9 * p.price_usd" in payload["sql"]
+    assert "FROM prices.day" in payload["sql"]
     assert payload["performance"] == "large"

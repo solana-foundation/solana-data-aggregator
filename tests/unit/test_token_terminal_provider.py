@@ -264,22 +264,20 @@ def test_get_metric_overview_fees_returns_overview_fee_metric() -> None:
     assert mock_factory.call_args.kwargs["value"] == pytest.approx(5000.0)
 
 
-# -- overview_median_fee: USD median / same-day SOL price, in lamports -------
+# -- overview_median_fee: Token Terminal's own USD median ---------------------
 
 
-def test_overview_median_fee_converts_usd_median_to_lamports() -> None:
+def test_overview_median_fee_returns_usd_median() -> None:
     provider = TokenTerminal(api_key="test-token-terminal-key")
     mock_resp = _mock_response(
         [
             {
                 "timestamp": "2026-12-01T00:00:00.000Z",
                 "transaction_fee_median": 0.000385523,
-                "price": 72.4123,
             },
             {
                 "timestamp": "2026-11-30T00:00:00.000Z",
-                "transaction_fee_median": 0.0003855,
-                "price": None,
+                "transaction_fee_median": None,
             },
         ]
     )
@@ -287,9 +285,9 @@ def test_overview_median_fee_converts_usd_median_to_lamports() -> None:
     with patch.object(provider._session, "get", return_value=mock_resp) as mock_get:
         rows = provider.fetch_rows("overview_median_fee", "2026-11-30", "2026-12-01")
 
-    assert rows == [{"date": "2026-12-01", "value": pytest.approx(5324.0, abs=1)}]
+    assert rows == [{"date": "2026-12-01", "value": pytest.approx(0.000385523)}]
     params = mock_get.call_args.kwargs["params"]
-    assert params["metric_ids"] == "transaction_fee_median,price"
+    assert params["metric_ids"] == "transaction_fee_median"
 
 
 def _volume_provider(rows, unavailable=(), metric_id="asset_transfer_volume"):

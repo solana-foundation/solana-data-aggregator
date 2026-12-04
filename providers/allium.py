@@ -202,17 +202,35 @@ class Allium(BaseProvider):
         },
         "overview_median_fee": {
             "date_field": "day",
-            "value_field": "median_fee_lamports",
+            "value_field": "median_fee_usd",
             "chunked": True,
-            "methodology": "Median fee paid by non-vote transactions (successful and failed), in lamports.",
+            "methodology": "Median fee paid by non-vote transactions (successful and failed), converted from lamports to USD at the day's average hourly SOL price.",
             "sql": """
+                WITH fees AS (
+                    SELECT
+                        block_timestamp::DATE AS day,
+                        MEDIAN(fee) AS median_fee_lamports
+                    FROM solana.raw.nonvoting_transactions
+                    WHERE block_timestamp >= '{start_date}'
+                      AND block_timestamp < DATEADD('day', 1, '{end_date}')
+                    GROUP BY 1
+                ),
+                sol_price AS (
+                    SELECT
+                        timestamp::DATE AS day,
+                        AVG(price) AS price_usd
+                    FROM common.prices.hourly
+                    WHERE chain = 'solana'
+                      AND address = 'So11111111111111111111111111111111111111111'
+                      AND timestamp >= '{start_date}'
+                      AND timestamp < DATEADD('day', 1, '{end_date}')
+                    GROUP BY 1
+                )
                 SELECT
-                    block_timestamp::DATE AS day,
-                    MEDIAN(fee) AS median_fee_lamports
-                FROM solana.raw.nonvoting_transactions
-                WHERE block_timestamp >= '{start_date}'
-                  AND block_timestamp < DATEADD('day', 1, '{end_date}')
-                GROUP BY 1
+                    f.day,
+                    f.median_fee_lamports / 1e9 * p.price_usd AS median_fee_usd
+                FROM fees f
+                JOIN sol_price p ON p.day = f.day
                 ORDER BY 1 ASC
             """,
         },

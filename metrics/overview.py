@@ -49,8 +49,8 @@ _METRIC_METADATA: dict[OverviewMetricType, dict[str, str]] = {
     },
     OverviewMetricType.MEDIAN_FEE: {
         "name": "Median Transaction Fee",
-        "unit": "Lamports",
-        "description": "Daily median fee (base plus priority) per non-vote transaction (successful and failed) on Solana in lamports",
+        "unit": "USD",
+        "description": "Daily median fee (base plus priority) per non-vote transaction (successful and failed) on Solana in USD",
     },
     OverviewMetricType.TX_COUNT_TOTAL: {
         "name": "Transaction Count (Total)",

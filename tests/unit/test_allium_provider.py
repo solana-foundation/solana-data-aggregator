@@ -327,11 +327,11 @@ class TestFetchStablecoinSupplyByToken:
 
 
 class TestMedianFee:
-    def test_runs_one_query_per_month_and_returns_lamports(
+    def test_runs_one_query_per_month_and_returns_usd(
         self, provider: Allium
     ) -> None:
-        november = [{"day": "2026-11-30", "median_fee_lamports": 5500}]
-        december = [{"day": "2026-12-01", "median_fee_lamports": 5626}]
+        november = [{"day": "2026-11-30", "median_fee_usd": 0.000392}]
+        december = [{"day": "2026-12-01", "median_fee_usd": 0.000412}]
 
         with patch.object(
             provider._session,
@@ -343,19 +343,22 @@ class TestMedianFee:
             )
 
         assert result == [
-            {"date": "2026-11-30", "value": 5500.0},
-            {"date": "2026-12-01", "value": 5626.0},
+            {"date": "2026-11-30", "value": 0.000392},
+            {"date": "2026-12-01", "value": 0.000412},
         ]
         assert mock_post.call_count == 4
         sql = mock_post.call_args_list[0].kwargs["json"]["config"]["sql"]
         assert "solana.raw.nonvoting_transactions" in sql
+        assert "/ 1e9 * p.price_usd" in sql
+        assert "common.prices.hourly" in sql
         assert "'2026-11-30'" in sql
 
     def test_get_metric_returns_median_fee_overview(self, provider: Allium) -> None:
-        rows = [{"day": "2026-12-01", "median_fee_lamports": 5626}]
+        rows = [{"day": "2026-12-01", "median_fee_usd": 0.000412}]
 
         with patch.object(provider._session, "post", side_effect=_mock_two_step(rows)):
             result = provider.get_metric("overview_median_fee", "2026-12-01", "solana")
 
         assert result.metric_type == OverviewMetricType.MEDIAN_FEE
-        assert result.value == 5626.0
+        assert result.value == pytest.approx(0.000412)
+        assert result.unit == "USD"

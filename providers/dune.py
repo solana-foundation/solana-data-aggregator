@@ -182,21 +182,39 @@ class Dune(BaseProvider):
             """,
         },
         # solana.transactions holds non-vote transactions only (votes are in
-        # solana.vote_transactions). Trino has no exact median.
+        # solana.vote_transactions). Trino has no exact median. prices.day is
+        # the average of the day's hourly prices; wSOL and native SOL share it.
         "overview_median_fee": {
             "date_field": "block_date",
-            "value_field": "median_fee_lamports",
+            "value_field": "median_fee_usd",
             "performance": "large",
             "timeout": 3600,
-            "methodology": "Approximate median (approx_percentile) of the fee paid by non-vote transactions (successful and failed), in lamports.",
+            "methodology": "Approximate median (approx_percentile) of the fee paid by non-vote transactions (successful and failed), converted from lamports to USD at the day's average SOL price.",
             "sql": """
+                WITH fees AS (
+                    SELECT
+                        block_date,
+                        approx_percentile(fee, 0.5) AS median_fee_lamports
+                    FROM solana.transactions
+                    WHERE block_date BETWEEN DATE '{start_date}' AND DATE '{end_date}'
+                    GROUP BY block_date
+                ),
+                sol_price AS (
+                    SELECT
+                        DATE(timestamp) AS block_date,
+                        AVG(price) AS price_usd
+                    FROM prices.day
+                    WHERE blockchain = 'solana'
+                      AND symbol = 'SOL'
+                      AND DATE(timestamp) BETWEEN DATE '{start_date}' AND DATE '{end_date}'
+                    GROUP BY DATE(timestamp)
+                )
                 SELECT
-                    block_date,
-                    approx_percentile(fee, 0.5) AS median_fee_lamports
-                FROM solana.transactions
-                WHERE block_date BETWEEN DATE '{start_date}' AND DATE '{end_date}'
-                GROUP BY block_date
-                ORDER BY block_date ASC
+                    f.block_date,
+                    f.median_fee_lamports / 1e9 * p.price_usd AS median_fee_usd
+                FROM fees f
+                JOIN sol_price p ON p.block_date = f.block_date
+                ORDER BY f.block_date ASC
             """,
         },
         "overview_tx_count_total": {
