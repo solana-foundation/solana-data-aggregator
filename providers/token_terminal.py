@@ -14,7 +14,7 @@ from metrics.lending import Lending, LendingMetricType
 from metrics.network import Network, NetworkMetricType
 from metrics.overview import Overview, OverviewMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
-from providers.base import BaseProvider, app_volume_rows
+from providers.base import BaseProvider, app_volume_rows, stablecoin_supply_rows
 
 
 class TokenTerminal(BaseProvider):
@@ -314,7 +314,7 @@ class TokenTerminal(BaseProvider):
             raise ValueError("Expected Token Terminal data rows")
         return rows
 
-    def _usd_stablecoin_assets(self) -> List[Dict[str, Any]]:
+    def _solana_stablecoin_assets(self) -> List[Dict[str, Any]]:
         if self._stablecoin_assets is not None:
             return self._stablecoin_assets
 
@@ -325,7 +325,6 @@ class TokenTerminal(BaseProvider):
                 "/assets",
                 params={
                     "asset_types": "stablecoin",
-                    "reference_asset_ids": "usdollar",
                     "limit": 1000,
                     "offset": offset,
                 },
@@ -342,13 +341,76 @@ class TokenTerminal(BaseProvider):
         self._stablecoin_assets = [
             asset
             for asset in assets
-            if asset.get("reference_asset_id") == "usdollar"
-            and any(
+            if any(
                 address.get("chain_id") == "solana"
                 for address in asset.get("addresses", [])
             )
         ]
         return self._stablecoin_assets
+
+    def _usd_stablecoin_assets(self) -> List[Dict[str, Any]]:
+        return [
+            asset
+            for asset in self._solana_stablecoin_assets()
+            if asset.get("reference_asset_id") == "usdollar"
+        ]
+
+    def fetch_stablecoin_supply_by_token(
+        self, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        """Daily circulating supply in USD per Solana mint.
+
+        Omit multi-mint assets: chain-level supply cannot be split by mint.
+        """
+        assets = {}
+        seen_mints = set()
+        for asset in self._solana_stablecoin_assets():
+            mints = {
+                address["token_address"]
+                for address in asset.get("addresses", [])
+                if address.get("chain_id") == "solana" and address.get("token_address")
+            }
+            if len(mints) != 1:
+                continue
+            mint = next(iter(mints))
+            if mint not in seen_mints:
+                assets[asset["asset_id"]] = (mint, asset.get("symbol"))
+                seen_mints.add(mint)
+        if not assets:
+            return []
+        if len(assets) > 300:
+            raise ValueError("Stablecoin universe exceeds API asset limit")
+
+        rows = self._response_rows(
+            self._get(
+                "/metrics/asset_market_cap_circulating",
+                params={
+                    "asset_ids": ",".join(sorted(assets)),
+                    "chain_ids": "solana",
+                    "assets_bridged": "true",
+                    "start": start_date,
+                    "end": end_date,
+                },
+            )
+        )
+        raw_rows = [
+            {
+                "date": row["timestamp"],
+                "mint": assets[row["asset_id"]][0],
+                "symbol": assets[row["asset_id"]][1],
+                "value": row["value"],
+            }
+            for row in rows
+        ]
+        return stablecoin_supply_rows(
+            raw_rows,
+            date_field="date",
+            mint_field="mint",
+            token_field="symbol",
+            value_field="value",
+            start_date=start_date,
+            end_date=end_date,
+        )
 
     def _stablecoin_transfers(self, metric_id: str) -> List[Dict[str, Any]]:
         if metric_id in self._stablecoin_transfer_cache:
