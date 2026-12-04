@@ -197,3 +197,19 @@ def test_network_average_tps_live_api(date: str) -> None:
     assert result.metric_type == NetworkMetricType.AVG_TPS
     assert result.unit == "TPS"
     assert 0 < result.value < 100000
+
+
+@pytest.mark.integration
+def test_stablecoin_supply_by_token_live_api() -> None:
+    if not API_KEY:
+        pytest.skip("Set TOKEN_TERMINAL_API_KEY to run live integration tests.")
+    rows = TokenTerminal(api_key=API_KEY).fetch_stablecoin_supply_by_token(
+        "2026-11-15", "2026-11-15"
+    )
+    assert rows
+    assert all(row["date"] == "2026-11-15" and row["value"] > 0 for row in rows)
+    assert any(
+        row["mint_address"] == "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+        and row["token"] == "USDC"
+        for row in rows
+    )
