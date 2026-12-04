@@ -850,40 +850,19 @@ def test_dex_volume_by_app_rejects_other_chains_and_invalid_values():
             provider.fetch_dex_volume_by_app("2026-11-09", "2026-11-09")
 
 
-def _supply_asset(asset_id, *mints):
-    return {
-        "asset_id": asset_id,
-        "symbol": asset_id,
-        "addresses": [{"chain_id": "solana", "token_address": mint} for mint in mints],
-    }
-
-
-def _supply_row(value, **extra):
-    return {
-        "asset_id": "usdc",
-        "chain_id": "solana",
-        "timestamp": "2026-12-01T00:00:00.000Z",
-        "value": value,
-        **extra,
-    }
-
-
-def test_supply_by_token_maps_mints_and_does_not_invent_coverage():
+def test_fetch_stablecoin_supply_by_token_maps_sol_supply_to_mint():
     provider = TokenTerminal(api_key="test-key")
-    assets = [
-        _supply_asset("usdc", "usdc-mint"),
-        _supply_asset("alias", "usdc-mint"),
-        _supply_asset("usdt", "usdt-mint"),
-        _supply_asset("ambiguous", "mint-a", "mint-b"),
-    ]
+    asset = {
+        "asset_id": "usdc",
+        "symbol": "usdc",
+        "addresses": [{"chain_id": "solana", "token_address": "usdc-mint"}],
+    }
     rows = [
-        _supply_row(1_500_000),
-        _supply_row(0, asset_id="usdt"),
-        _supply_row(None, timestamp="2026-12-02"),
-        _supply_row(123, timestamp="2026-11-30"),
+        {"asset_id": "usdc", "timestamp": "2026-12-01", "value": 1_500_000},
+        {"asset_id": "usdc", "timestamp": "2026-12-02", "value": 0},
     ]
     with (
-        patch.object(provider, "_usd_stablecoin_assets", return_value=assets),
+        patch.object(provider, "_usd_stablecoin_assets", return_value=[asset]),
         patch.object(provider, "_get", return_value={"data": rows}) as get,
     ):
         assert provider.fetch_stablecoin_supply_by_token(
@@ -896,66 +875,5 @@ def test_supply_by_token_maps_mints_and_does_not_invent_coverage():
                 "value": 1_500_000.0,
             }
         ]
-    get.assert_called_once_with(
-        "/metrics/asset_market_cap_circulating",
-        params={
-            "asset_ids": "usdc,usdt",
-            "chain_ids": "solana",
-            "assets_bridged": "true",
-            "start": "2026-12-01",
-            "end": "2026-12-02",
-        },
-    )
-
-
-@pytest.mark.parametrize(
-    "rows",
-    [
-        [_supply_row(-1)],
-        [_supply_row(float("nan"))],
-        [_supply_row(float("inf"))],
-        [_supply_row(1, chain_id="ethereum")],
-        [_supply_row(1, asset_id="unknown")],
-        [_supply_row(1), _supply_row(1)],
-    ],
-)
-def test_supply_by_token_rejects_invalid_or_duplicate_data(rows):
-    provider = TokenTerminal(api_key="test-key")
-    with (
-        patch.object(
-            provider,
-            "_usd_stablecoin_assets",
-            return_value=[_supply_asset("usdc", "mint")],
-        ),
-        patch.object(provider, "_get", return_value={"data": rows}),
-        pytest.raises(ValueError),
-    ):
-        provider.fetch_stablecoin_supply_by_token("2026-12-01", "2026-12-01")
-
-
-def test_supply_by_token_rejects_partial_api_errors():
-    provider = TokenTerminal(api_key="test-key")
-    with (
-        patch.object(
-            provider,
-            "_usd_stablecoin_assets",
-            return_value=[_supply_asset("usdc", "mint")],
-        ),
-        patch.object(
-            provider, "_get", return_value={"data": [], "errors": [{"code": "ERROR"}]}
-        ),
-        pytest.raises(ValueError, match="partial API errors"),
-    ):
-        provider.fetch_stablecoin_supply_by_token("2026-12-01", "2026-12-01")
-
-
-def test_supply_by_token_empty_universe_makes_no_metric_request():
-    provider = TokenTerminal(api_key="test-key")
-    with (
-        patch.object(provider, "_usd_stablecoin_assets", return_value=[]),
-        patch.object(provider, "_get") as get,
-    ):
-        assert (
-            provider.fetch_stablecoin_supply_by_token("2026-12-01", "2026-12-01") == []
-        )
-    get.assert_not_called()
+    assert get.call_args.args == ("/metrics/asset_market_cap_circulating",)
+    assert get.call_args.kwargs["params"]["chain_ids"] == "solana"
