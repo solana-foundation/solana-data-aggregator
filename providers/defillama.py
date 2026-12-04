@@ -45,10 +45,12 @@ class DefiLlama(BaseProvider):
         },
         "defi_dex_volume": {
             "endpoint": "/api/v2/chart/dexs/chain/solana",
+            "complete_days_only": True,
             "methodology": "Daily USD DEX trade value, sourced from adapters after bad-volume filtering.",
         },
         "defi_dex_count": {
             "endpoint": "/api/v2/chart/dexs/chain/solana/protocol-breakdown",
+            "complete_days_only": True,
             "count_active_protocols": True,
             "methodology": "Spot DEX protocols with volume adapters and non-zero Solana trading activity.",
         },
@@ -62,6 +64,7 @@ class DefiLlama(BaseProvider):
         },
         "overview_app_revenue": {
             "endpoint": "/api/overview/fees/solana",
+            "complete_days_only": True,
             "params": {
                 "excludeTotalDataChart": "false",
                 "excludeTotalDataChartBreakdown": "true",
@@ -85,15 +88,18 @@ class DefiLlama(BaseProvider):
         # Perps: per-protocol daily breakdowns, combined across PERP_VENUES
         "perps_trading_volume": {
             "endpoint": "/api/v2/chart/derivatives/chain/solana/protocol-breakdown",
+            "complete_days_only": True,
             "venues": PERP_VENUES,
         },
         "perps_open_interest_single_sided": {
             "endpoint": "/api/v2/chart/open-interest/chain/solana/protocol-breakdown",
+            "complete_days_only": True,
             "venues": PERP_VENUES,
             "methodology": "Single-sided: one side of each open position counted, in USD.",
         },
         "perps_venue_count": {
             "endpoint": "/api/v2/chart/derivatives/chain/solana/protocol-breakdown",
+            "complete_days_only": True,
             "venues": PERP_VENUES,
             # Venues with volume > 0 that day
             "count_positive": True,
@@ -288,11 +294,7 @@ class DefiLlama(BaseProvider):
         protocol name. Ends at yesterday (UTC) at the latest: the current
         day's row is partial, and many protocols repeat yesterday's value in it.
         """
-        utc_yesterday = (
-            datetime.datetime.now(datetime.timezone.utc).date()
-            - datetime.timedelta(days=1)
-        ).isoformat()
-        end_date = min(end_date, utc_yesterday)
+        end_date = min(end_date, self._utc_yesterday())
         raw = self._get(
             f"{self.base_url}{self.METRIC_MAP['defi_dex_count']['endpoint']}"
         )
@@ -335,6 +337,12 @@ class DefiLlama(BaseProvider):
     def _utc_today() -> str:
         return datetime.datetime.now(datetime.timezone.utc).date().isoformat()
 
+    @classmethod
+    def _utc_yesterday(cls) -> str:
+        return (
+            datetime.date.fromisoformat(cls._utc_today()) - datetime.timedelta(days=1)
+        ).isoformat()
+
     def fetch_rows(
         self, metric: str, start_date: str, end_date: str, **kwargs: Any
     ) -> List[Dict[str, Any]]:
@@ -343,6 +351,13 @@ class DefiLlama(BaseProvider):
         if config is None:
             available = ", ".join(self.METRIC_MAP)
             raise ValueError(f"Unknown metric '{metric}'. Available: {available}")
+
+        if config.get("complete_days_only"):
+            # The current UTC day is still in progress: many protocols repeat the
+            # previous day's value until their adapter updates, so stop at yesterday.
+            end_date = min(end_date, self._utc_yesterday())
+            if end_date < start_date:
+                return []
 
         result = []
 
