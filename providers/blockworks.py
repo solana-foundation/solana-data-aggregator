@@ -98,19 +98,17 @@ class Blockworks(BaseProvider):
             "series": SOLANA_NETWORK_ID,
             "field": "transaction-fees-native",
         },
+        "overview_median_fee": {
+            "model": "blockchains",
+            "series": SOLANA_NETWORK_ID,
+            "field": "fee-median",
+            "methodology": "Median fee of non-vote transactions (successful and failed), in USD.",
+        },
         # Chart 2000 ("Solana: Compute Unit Usage", Solana - Onchain Activity)
         "overview_compute_units": {
             "chart_id": 2000,
             "date_field": "block_date",
             "value_field": "avg_total_cu_per_block",
-        },
-        # Chart 5991 ("Solana: Transaction Fee Cost", Solana - Onchain Activity).
-        # fee_median_usd is Blockworks' own USD median (fee_median is in SOL).
-        "overview_median_fee": {
-            "chart_id": 5991,
-            "date_field": "date",
-            "value_field": "fee_median_usd",
-            "methodology": "Median fee of non-vote transactions (successful and failed), in USD.",
         },
         # Chart 8213 ("Solana: DEX Aggregator Volume by DEX"): one row per DEX per day
         "defi_dex_count": {
