@@ -314,7 +314,7 @@ class TokenTerminal(BaseProvider):
             raise ValueError("Expected Token Terminal data rows")
         return rows
 
-    def _usd_stablecoin_assets(self) -> List[Dict[str, Any]]:
+    def _solana_stablecoin_assets(self) -> List[Dict[str, Any]]:
         if self._stablecoin_assets is not None:
             return self._stablecoin_assets
 
@@ -325,7 +325,6 @@ class TokenTerminal(BaseProvider):
                 "/assets",
                 params={
                     "asset_types": "stablecoin",
-                    "reference_asset_ids": "usdollar",
                     "limit": 1000,
                     "offset": offset,
                 },
@@ -342,13 +341,19 @@ class TokenTerminal(BaseProvider):
         self._stablecoin_assets = [
             asset
             for asset in assets
-            if asset.get("reference_asset_id") == "usdollar"
-            and any(
+            if any(
                 address.get("chain_id") == "solana"
                 for address in asset.get("addresses", [])
             )
         ]
         return self._stablecoin_assets
+
+    def _usd_stablecoin_assets(self) -> List[Dict[str, Any]]:
+        return [
+            asset
+            for asset in self._solana_stablecoin_assets()
+            if asset.get("reference_asset_id") == "usdollar"
+        ]
 
     def fetch_stablecoin_supply_by_token(
         self, start_date: str, end_date: str
@@ -359,7 +364,7 @@ class TokenTerminal(BaseProvider):
         """
         assets = {}
         seen_mints = set()
-        for asset in self._usd_stablecoin_assets():
+        for asset in self._solana_stablecoin_assets():
             mints = {
                 address["token_address"]
                 for address in asset.get("addresses", [])

@@ -853,27 +853,30 @@ def test_dex_volume_by_app_rejects_other_chains_and_invalid_values():
 def test_fetch_stablecoin_supply_by_token_maps_sol_supply_to_mint():
     provider = TokenTerminal(api_key="test-key")
     asset = {
-        "asset_id": "usdc",
-        "symbol": "usdc",
-        "addresses": [{"chain_id": "solana", "token_address": "usdc-mint"}],
+        "asset_id": "eurc",
+        "symbol": "eurc",
+        "reference_asset_id": "euro",
+        "addresses": [{"chain_id": "solana", "token_address": "eurc-mint"}],
     }
     rows = [
-        {"asset_id": "usdc", "timestamp": "2026-12-01", "value": 1_500_000},
-        {"asset_id": "usdc", "timestamp": "2026-12-02", "value": 0},
+        {"asset_id": "eurc", "timestamp": "2026-12-01", "value": 1_500_000},
+        {"asset_id": "eurc", "timestamp": "2026-12-02", "value": 0},
     ]
     with (
-        patch.object(provider, "_usd_stablecoin_assets", return_value=[asset]),
-        patch.object(provider, "_get", return_value={"data": rows}) as get,
+        patch.object(
+            provider, "_get", side_effect=[{"data": [asset]}, {"data": rows}]
+        ) as get,
     ):
         assert provider.fetch_stablecoin_supply_by_token(
             "2026-12-01", "2026-12-02"
         ) == [
             {
                 "date": "2026-12-01",
-                "mint_address": "usdc-mint",
-                "token": "USDC",
+                "mint_address": "eurc-mint",
+                "token": "EURC",
                 "value": 1_500_000.0,
             }
         ]
+    assert "reference_asset_ids" not in get.call_args_list[0].kwargs["params"]
     assert get.call_args.args == ("/metrics/asset_market_cap_circulating",)
     assert get.call_args.kwargs["params"]["chain_ids"] == "solana"
