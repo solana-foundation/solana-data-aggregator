@@ -157,54 +157,78 @@ def test_fetch_rows_raises_on_api_error() -> None:
         provider.fetch_rows("defi_dex_volume", "2026-01-01", "2026-01-01")
 
 
-# Chart 15954: one row per day with totals and per-protocol columns
-_LENDING_ROWS = [
-    {
-        "dt": "2026-09-26",
-        "total_deposit": 5_000_000_000.0,
-        "total_borrow": 2_000_000_000.0,
-        "total_stablecoin_deposit": 2_000_000_000.0,
-        "kamino_deposit": 5_000_000_000.0,
-        "kamino_borrow": 2_000_000_000.0,
-        "kamino_stablecoin_deposit": 2_000_000_000.0,
-        # Jupiter Lend not live yet
-        "jupiter_deposit": None,
-        "jupiter_borrow": None,
-        "jupiter_stablecoin_deposit": None,
-    },
-    {
-        "dt": "2026-09-27",
-        "total_deposit": 5_200_000_000.0,
-        "total_borrow": 2_080_000_000.0,
-        "total_stablecoin_deposit": 2_100_000_000.0,
-        "kamino_deposit": 2_800_000_000.0,
-        "kamino_borrow": 1_100_000_000.0,
-        "kamino_stablecoin_deposit": 1_000_000_000.0,
-        "jupiter_deposit": 2_350_000_000.0,
-        "jupiter_borrow": 960_000_000.0,
-        "jupiter_stablecoin_deposit": 1_100_000_000.0,
-        # A protocol Blockworks adds later is counted without a code change
-        "marginfi_deposit": 50_000_000.0,
-        "marginfi_borrow": 20_000_000.0,
-    },
-]
-
-
 def _chart_response(rows: list) -> MagicMock:
     return _mock_response({"data": rows, "page": 1, "total": len(rows)})
 
 
-def test_fetch_rows_lending_metrics_read_chart_columns() -> None:
+def _listing_response(rows: list, total_pages: int = 1) -> MagicMock:
+    """Tabular (listing) model page: Solana rows whose id is a series key."""
+    return _mock_response(
+        {
+            "error": None,
+            "data": rows,
+            "metadata": {"totalPages": total_pages, "totalRows": len(rows)},
+        }
+    )
+
+
+def _series_response(fields: list, series: dict) -> MagicMock:
+    """Batch timeseries response: {series key: points}, fields in point order."""
+    return _mock_response(
+        {
+            "error": None,
+            "data": {
+                "point_schema": [{"field": "time", "time": True}]
+                + [{"field": f, "time": False} for f in fields],
+                "series": [
+                    {"key": key, "entity": {}, "points": points}
+                    for key, points in series.items()
+                ],
+            },
+        }
+    )
+
+
+# 2026-09-26 and 2026-09-27 at 00:00 UTC
+_SEP26, _SEP27 = 1790380800, 1790467200
+
+_LENDING_PRODUCTS = [
+    {"id": "kamino_kamino-lend_solana", "parentSlug": "kamino"},
+    {"id": "jupiter_jupiter-lend_solana", "parentSlug": "jupiter"},
+    {"id": "jupiter_jlp-loans_solana", "parentSlug": "jupiter"},
+    {"id": "save_save-lend_solana", "parentSlug": "save"},
+]
+
+# point order: borrowed-usd, deposits-usd (the API's catalog order)
+_LENDING_SERIES = {
+    "kamino_kamino-lend_solana": [
+        [_SEP26, 2_000_000_000.0, 5_000_000_000.0],
+        [_SEP27, 1_100_000_000.0, 2_800_000_000.0],
+    ],
+    # Jupiter Lend not live on 09-26
+    "jupiter_jupiter-lend_solana": [[_SEP27, 900_000_000.0, 2_200_000_000.0]],
+    "jupiter_jlp-loans_solana": [[_SEP27, 80_000_000.0, 200_000_000.0]],
+    # Save wound down: deposits 0, not counted as a protocol
+    "save_save-lend_solana": [[_SEP26, 0.0, 0.0], [_SEP27, 0.0, 0.0]],
+}
+
+
+def _lending_get(*args, **kwargs) -> MagicMock:
+    url = args[0]
+    if "/query/tabular/" in url:
+        return _listing_response(_LENDING_PRODUCTS)
+    return _series_response(["borrowed-usd", "deposits-usd"], _LENDING_SERIES)
+
+
+def test_fetch_rows_lending_metrics_combine_solana_products() -> None:
     provider = Blockworks(api_key="key")
 
-    with patch.object(
-        provider._session, "get", return_value=_chart_response(_LENDING_ROWS)
-    ) as mock_get:
+    with patch.object(provider._session, "get", side_effect=_lending_get) as mock_get:
         deposits = provider.fetch_rows(
-            "lending_total_deposits", "2026-09-27", "2026-09-27"
+            "lending_total_deposits", "2026-09-26", "2026-09-27"
         )
         borrowed = provider.fetch_rows(
-            "lending_total_borrowed", "2026-09-27", "2026-09-27"
+            "lending_total_borrowed", "2026-09-26", "2026-09-27"
         )
         utilization = provider.fetch_rows(
             "lending_utilization_rate", "2026-09-26", "2026-09-27"
@@ -213,24 +237,42 @@ def test_fetch_rows_lending_metrics_read_chart_columns() -> None:
             "lending_protocol_count", "2026-09-26", "2026-09-27"
         )
 
-    assert deposits == [{"date": "2026-09-27", "value": 5_200_000_000.0}]
-    assert borrowed == [{"date": "2026-09-27", "value": 2_080_000_000.0}]
-    # borrow / deposit as a 0-100 percentage
+    assert deposits == [
+        {"date": "2026-09-26", "value": 5_000_000_000.0},
+        {"date": "2026-09-27", "value": 5_200_000_000.0},
+    ]
+    assert borrowed == [
+        {"date": "2026-09-26", "value": 2_000_000_000.0},
+        {"date": "2026-09-27", "value": 2_080_000_000.0},
+    ]
+    # summed borrows / summed deposits as a 0-100 percentage
     assert [r["value"] for r in utilization] == [
         pytest.approx(40.0),
         pytest.approx(40.0),
     ]
-    # <protocol>_deposit columns > 0, excluding total_* and *_stablecoin_deposit
+    # distinct parentSlug with deposits > 0: Jupiter's two products count once
     assert count == [
         {"date": "2026-09-26", "value": 1.0},
-        {"date": "2026-09-27", "value": 3.0},
+        {"date": "2026-09-27", "value": 2.0},
     ]
-    # All four metrics share chart 15954, fetched once
-    mock_get.assert_called_once()
-    assert mock_get.call_args.args[0] == (
-        "https://api.blockworks.com/v1/charts/15954/data"
+
+    listing_calls = [
+        c for c in mock_get.call_args_list if "/query/tabular/" in c.args[0]
+    ]
+    assert listing_calls[0].args[0] == (
+        "https://api.blockworks.com/query/tabular/lending-protocol-products"
     )
-    assert mock_get.call_args.kwargs["headers"] == {"X-Blockworks-API-Key": "key"}
+    assert listing_calls[0].kwargs["params"]["chainEq"] == "solana"
+    series_call = next(
+        c for c in mock_get.call_args_list if "/query/timeseries/" in c.args[0]
+    )
+    assert series_call.args[0] == (
+        "https://api.blockworks.com/query/timeseries/lending-protocols-by-product/1d"
+    )
+    assert series_call.kwargs["params"]["series"] == ",".join(
+        p["id"] for p in _LENDING_PRODUCTS
+    )
+    assert series_call.kwargs["headers"] == {"X-Blockworks-API-Key": "key"}
 
 
 def test_get_metric_lending_utilization_returns_lending_metric() -> None:
@@ -238,9 +280,7 @@ def test_get_metric_lending_utilization_returns_lending_metric() -> None:
     sentinel_metric = object()
 
     with (
-        patch.object(
-            provider._session, "get", return_value=_chart_response(_LENDING_ROWS)
-        ),
+        patch.object(provider._session, "get", side_effect=_lending_get),
         patch.object(
             Lending, "from_metric_type", return_value=sentinel_metric
         ) as mock_factory,
@@ -341,23 +381,56 @@ def test_fetch_rows_median_fee_reads_fee_median_usd() -> None:
     assert mock_get.call_args.kwargs["params"]["selections"] == "fee-median"
 
 
-def test_fetch_rows_dex_count_counts_distinct_exchanges_per_day() -> None:
+def test_fetch_rows_dex_count_counts_distinct_exchanges_with_volume() -> None:
     provider = Blockworks(api_key="key")
-    rows = [
-        {"block_date": "2026-10-05T00:00:00+00:00", "exchange_id": "raydium"},
-        {"block_date": "2026-10-05T00:00:00+00:00", "exchange_id": "orca"},
-        {"block_date": "2026-10-05T00:00:00+00:00", "exchange_id": "orca"},
-        {"block_date": "2026-10-04T00:00:00+00:00", "exchange_id": "raydium"},
-        {"block_date": "2026-10-04T00:00:00+00:00", "exchange_id": None},
-    ]
+    provider.MAX_SERIES_PER_REQUEST = 2
+    routes = _listing_response(
+        [
+            {"id": "solana_jupiter_raydium_amm-v4", "exchangeID": "raydium"},
+            {"id": "solana_okx_raydium_cpmm", "exchangeID": "raydium"},
+            {"id": "solana_jupiter_orca_whirlpool", "exchangeID": "orca"},
+            {"id": "solana_dflow_manifest_v1", "exchangeID": "manifest"},
+        ]
+    )
+    first = _series_response(
+        ["volumeUSD"],
+        {
+            "solana_jupiter_raydium_amm-v4": [[_OCT10, 5.0], [_OCT11, 7.0]],
+            "solana_okx_raydium_cpmm": [[_OCT11, 3.0]],
+        },
+    )
+    second = _series_response(
+        ["volumeUSD"],
+        {
+            "solana_jupiter_orca_whirlpool": [[_OCT10, 0.0], [_OCT11, 2.0]],
+            # no volume: not counted
+            "solana_dflow_manifest_v1": [[_OCT10, None]],
+        },
+    )
 
-    with patch.object(provider._session, "get", return_value=_chart_response(rows)):
-        result = provider.fetch_rows("defi_dex_count", "2026-10-04", "2026-10-05")
+    with patch.object(
+        provider._session, "get", side_effect=[routes, first, second]
+    ) as mock_get:
+        result = provider.fetch_rows("defi_dex_count", "2026-10-10", "2026-10-11")
 
+    # raydium alone on 10-10 (orca had 0), raydium and orca on 10-11
     assert result == [
-        {"date": "2026-10-04", "value": 1.0},
-        {"date": "2026-10-05", "value": 2.0},
+        {"date": "2026-10-10", "value": 1.0},
+        {"date": "2026-10-11", "value": 2.0},
     ]
+    listing_call, *series_calls = mock_get.call_args_list
+    assert listing_call.args[0] == (
+        "https://api.blockworks.com/query/tabular/dex-aggregator-volumes"
+    )
+    assert listing_call.kwargs["params"]["chainEq"] == "solana"
+    assert listing_call.kwargs["params"]["selections"] == "id,exchangeID"
+    assert [c.kwargs["params"]["series"].count(",") + 1 for c in series_calls] == [
+        2,
+        2,
+    ]
+    assert series_calls[0].args[0] == (
+        "https://api.blockworks.com/query/timeseries/dex-aggregator-volumes/1d"
+    )
 
 
 def test_chart_paging_stops_once_past_start_date() -> None:
@@ -366,8 +439,8 @@ def test_chart_paging_stops_once_past_start_date() -> None:
     page1 = _mock_response(
         {
             "data": [
-                {"block_date": "2026-10-05", "exchange_id": "a"},
-                {"block_date": "2026-10-04", "exchange_id": "a"},
+                {"block_date": "2026-10-05", "avg_total_cu_per_block": 5.0},
+                {"block_date": "2026-10-04", "avg_total_cu_per_block": 4.0},
             ],
             "total": 100,
         }
@@ -375,15 +448,17 @@ def test_chart_paging_stops_once_past_start_date() -> None:
     page2 = _mock_response(
         {
             "data": [
-                {"block_date": "2026-10-03", "exchange_id": "a"},
-                {"block_date": "2026-10-02", "exchange_id": "a"},
+                {"block_date": "2026-10-03", "avg_total_cu_per_block": 3.0},
+                {"block_date": "2026-10-02", "avg_total_cu_per_block": 2.0},
             ],
             "total": 100,
         }
     )
 
     with patch.object(provider._session, "get", side_effect=[page1, page2]) as mock_get:
-        result = provider.fetch_rows("defi_dex_count", "2026-10-03", "2026-10-05")
+        result = provider.fetch_rows(
+            "overview_compute_units", "2026-10-03", "2026-10-05"
+        )
 
     # Page 2 reaches 2026-10-02 < start, so no page 3 is requested
     assert mock_get.call_count == 2

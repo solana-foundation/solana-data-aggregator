@@ -29,6 +29,9 @@ class Blockworks(BaseProvider):
     Metrics with a ``model`` key read a Data API timeseries; metrics with a
     ``chart_id`` key read a published Blockworks chart (Charts API). Metrics
     with ``venues`` read one Data API series per venue and combine them by day.
+    Metrics with ``listing`` read every Solana series the listing (tabular)
+    model names and combine them by day: the Data API's multichain models have
+    no chain filter, so the series are picked by their ``chain`` column.
     """
 
     METRIC_MAP: Dict[str, Dict[str, Any]] = {
@@ -110,11 +113,13 @@ class Blockworks(BaseProvider):
             "date_field": "block_date",
             "value_field": "avg_total_cu_per_block",
         },
-        # Chart 8213 ("Solana: DEX Aggregator Volume by DEX"): one row per DEX per day
+        # One dex-aggregator-volumes series per Solana aggregator route (chain,
+        # aggregator, DEX, version); counts DEXes aggregators routed volume to
         "defi_dex_count": {
-            "chart_id": 8213,
-            "date_field": "block_date",
-            "count_distinct": "exchange_id",
+            "model": "dex-aggregator-volumes",
+            "listing": "dex-aggregator-volumes",
+            "fields": ("volumeUSD",),
+            "count_distinct": "exchangeID",
             "methodology": "Top spot DEXs that aggregators route to.",
         },
         # Perps: per-venue perp-dex-protocols series, summed across PERP_VENUES
@@ -141,30 +146,34 @@ class Blockworks(BaseProvider):
             # Venues with volume > 0 that day
             "count_positive": True,
         },
-        # Chart 15954 ("Solana: Lending Total Deposits", Solana - Lending
-        # dashboard): one row per day with totals and <protocol>_deposit /
-        # <protocol>_borrow columns (Kamino, Jupiter Lend).
+        # One lending-protocols-by-product series per Solana lending product
+        # (protocol, product); a product Blockworks adds later is picked up
+        # without a code change
         "lending_total_deposits": {
-            "chart_id": 15954,
-            "value_field": "total_deposit",
+            "model": "lending-protocols-by-product",
+            "listing": "lending-protocol-products",
+            "fields": ("deposits-usd",),
         },
         "lending_total_borrowed": {
-            "chart_id": 15954,
-            "value_field": "total_borrow",
+            "model": "lending-protocols-by-product",
+            "listing": "lending-protocol-products",
+            "fields": ("borrowed-usd",),
         },
         "lending_utilization_rate": {
-            "chart_id": 15954,
-            # borrow / deposit as a 0-100 percentage
-            "ratio_fields": ("total_borrow", "total_deposit"),
+            "model": "lending-protocols-by-product",
+            "listing": "lending-protocol-products",
+            # summed borrows / summed deposits as a 0-100 percentage
+            "fields": ("borrowed-usd", "deposits-usd"),
             "value_scale": 100,
         },
         "lending_protocol_count": {
-            "chart_id": 15954,
-            # Protocols with deposits > 0; a protocol Blockworks adds later is
-            # counted without a code change
-            "count_positive_suffix": "_deposit",
-            "count_exclude_prefixes": ("total_",),
-            "count_exclude_suffixes": ("_stablecoin_deposit",),
+            "model": "lending-protocols-by-product",
+            "listing": "lending-protocol-products",
+            "fields": ("deposits-usd",),
+            # Protocols with deposits > 0. Blockworks said to count protocolSlug,
+            # but it is null for every Solana product; parentSlug groups the
+            # products of one protocol (Jupiter's jupiter-lend, jlp-loans, ...)
+            "count_distinct": "parentSlug",
         },
     }
 
@@ -173,8 +182,8 @@ class Blockworks(BaseProvider):
     CHART_PAGE_SIZE = 1000
     TIMEOUT_SECONDS = 120
     # Stablecoin supply by token: the tabular model lists Solana deployments
-    # (one per mint); the timeseries model has one series per deployment and
-    # takes at most this many series per request.
+    # (one per mint); the timeseries model has one series per deployment.
+    # Timeseries requests name at most MAX_SERIES_PER_REQUEST series.
     STABLECOIN_DEPLOYMENTS_MODEL = "stablecoin-deployments"
     STABLECOIN_DEPLOYMENT_SUPPLY_MODEL = "stablecoins-by-deployment"
     TABULAR_PAGE_SIZE = 1000
@@ -192,6 +201,10 @@ class Blockworks(BaseProvider):
         self._session = requests.Session()
         # chart_id -> (earliest date covered, rows); "" means the whole chart
         self._chart_cache: Dict[int, Tuple[str, List[Dict[str, Any]]]] = {}
+        # (tabular model, selections) -> Solana rows
+        self._tabular_cache: Dict[Tuple[str, Tuple[str, ...]], List[Dict[str, Any]]] = (
+            {}
+        )
 
     # -- private helpers ----------------------------------------------------
 
@@ -220,8 +233,7 @@ class Blockworks(BaseProvider):
         """Return a chart's rows from `since` onward, cached per instance.
 
         Pages newest-first and stops once a page reaches dates before `since`,
-        so long charts (e.g. one row per DEX per day) aren't read in full.
-        Metrics sharing a chart (lending on 15954) reuse one set of calls.
+        so long charts aren't read in full.
         """
         cached = self._chart_cache.get(chart_id)
         if cached is not None and cached[0] <= since:
@@ -252,29 +264,6 @@ class Blockworks(BaseProvider):
         self._chart_cache[chart_id] = (covered, rows)
         return rows
 
-    @staticmethod
-    def _chart_value(row: Dict[str, Any], config: Dict[str, Any]) -> Optional[float]:
-        suffix = config.get("count_positive_suffix")
-        if suffix is not None:
-            return float(
-                sum(
-                    1
-                    for field, value in row.items()
-                    if field.endswith(suffix)
-                    and not field.startswith(config.get("count_exclude_prefixes", ()))
-                    and not field.endswith(config.get("count_exclude_suffixes", ()))
-                    and (value or 0) > 0
-                )
-            )
-        ratio_fields = config.get("ratio_fields")
-        if ratio_fields is not None:
-            numerator, denominator = (row.get(f) for f in ratio_fields)
-            if numerator is None or not denominator:
-                return None
-            return numerator / denominator * config.get("value_scale", 1)
-        value = row.get(config["value_field"])
-        return None if value is None else float(value)
-
     def _fetch_chart_rows(
         self, config: Dict[str, Any], start_date: str, end_date: str
     ) -> List[Dict[str, Any]]:
@@ -285,27 +274,15 @@ class Blockworks(BaseProvider):
                 config["chart_id"], date_field=date_field, since=start_date
             )
             if start_date <= self._row_date(row, date_field) <= end_date
+            and row.get(config["value_field"]) is not None
         ]
-
-        distinct_field = config.get("count_distinct")
-        if distinct_field is not None:
-            buckets: Dict[str, set] = {}
-            for row in rows:
-                if row.get(distinct_field) is not None:
-                    buckets.setdefault(self._row_date(row, date_field), set()).add(
-                        row[distinct_field]
-                    )
-            return [
-                {"date": d, "value": float(len(s))} for d, s in sorted(buckets.items())
-            ]
-
-        result = []
-        for row in sorted(rows, key=lambda r: self._row_date(r, date_field)):
-            value = self._chart_value(row, config)
-            if value is None:
-                continue
-            result.append({"date": self._row_date(row, date_field), "value": value})
-        return result
+        return [
+            {
+                "date": self._row_date(row, date_field),
+                "value": float(row[config["value_field"]]),
+            }
+            for row in sorted(rows, key=lambda r: self._row_date(r, date_field))
+        ]
 
     def fetch_rows(
         self, metric: str, start_date: str, end_date: str
@@ -316,6 +293,8 @@ class Blockworks(BaseProvider):
             return self._fetch_chart_rows(config, start_date, end_date)
         if "venues" in config:
             return self._fetch_venue_rows(config, start_date, end_date)
+        if "listing" in config:
+            return self._fetch_listed_series_rows(config, start_date, end_date)
 
         return self._fetch_timeseries(config, start_date, end_date)
 
@@ -410,31 +389,130 @@ class Blockworks(BaseProvider):
             ]
         return [{"date": d, "value": sum(vals)} for d, vals in sorted(per_day.items())]
 
-    def _solana_stablecoin_deployments(self) -> List[Dict[str, Any]]:
-        """Every Solana stablecoin deployment ({"id", "symbol", "tokenAddress"}).
+    def _solana_tabular_rows(
+        self, model: str, selections: Tuple[str, ...]
+    ) -> List[Dict[str, Any]]:
+        """Every Solana row of a tabular (listing) model, cached per instance.
 
-        ``id`` is the deployment's series key in the timeseries model;
-        ``tokenAddress`` is the mint.
+        A listing model's ``id`` is the series key of its timeseries model.
         """
-        deployments: List[Dict[str, Any]] = []
+        cache_key = (model, selections)
+        cached = self._tabular_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        rows: List[Dict[str, Any]] = []
         page = 1
         while True:
             body = self._get(
-                f"/query/tabular/{self.STABLECOIN_DEPLOYMENTS_MODEL}",
+                f"/query/tabular/{model}",
                 params={
                     "chainEq": "solana",
-                    "selections": "id,symbol,tokenAddress",
+                    "selections": ",".join(selections),
                     "pageSize": self.TABULAR_PAGE_SIZE,
                     "page": page,
                 },
             )
             if body.get("error"):
                 raise RuntimeError(f"Blockworks API error: {body['error']}")
-            deployments.extend(body.get("data") or [])
+            rows.extend(body.get("data") or [])
             total_pages = (body.get("metadata") or {}).get("totalPages") or 1
             if page >= total_pages:
-                return deployments
+                break
             page += 1
+        self._tabular_cache[cache_key] = rows
+        return rows
+
+    def _solana_stablecoin_deployments(self) -> List[Dict[str, Any]]:
+        """Every Solana stablecoin deployment ({"id", "symbol", "tokenAddress"}).
+
+        ``id`` is the deployment's series key in the timeseries model;
+        ``tokenAddress`` is the mint.
+        """
+        return self._solana_tabular_rows(
+            self.STABLECOIN_DEPLOYMENTS_MODEL, ("id", "symbol", "tokenAddress")
+        )
+
+    def _batched_series_points(
+        self,
+        model: str,
+        series_keys: List[str],
+        fields: Tuple[str, ...],
+        start_date: str,
+        end_date: str,
+    ) -> List[Tuple[str, List[Any], List[int]]]:
+        """Read many series of one timeseries model, MAX_SERIES_PER_REQUEST per call.
+
+        Returns (series key, point, field indexes) for every point.
+        """
+        out: List[Tuple[str, List[Any], List[int]]] = []
+        for i in range(0, len(series_keys), self.MAX_SERIES_PER_REQUEST):
+            batch = series_keys[i : i + self.MAX_SERIES_PER_REQUEST]
+            data, idxs = self._query_timeseries(
+                f"/query/timeseries/{model}/{self.GRANULARITY}",
+                fields,
+                start_date,
+                end_date,
+                extra_params={"series": ",".join(batch)},
+            )
+            for series in data.get("series", []):
+                for point in series.get("points", []):
+                    out.append((series.get("key"), point, idxs))
+        return out
+
+    def _fetch_listed_series_rows(
+        self, config: Dict[str, Any], start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        """Combine every Solana series of a multichain model by day.
+
+        With one field its values are summed; with two the first sum is divided
+        by the second (times ``value_scale``), over the series that report both
+        that day; with ``count_distinct`` the distinct values of that listing
+        column among series with a value > 0 are counted.
+        """
+        group_by = config.get("count_distinct")
+        selections = ("id",) + ((group_by,) if group_by else ())
+        listing = {
+            row["id"]: row
+            for row in self._solana_tabular_rows(config["listing"], selections)
+            if row.get("id")
+        }
+        fields = tuple(config["fields"])
+        per_day: Dict[str, List[List[Any]]] = {}
+        for key, point, idxs in self._batched_series_points(
+            config["model"], list(listing), fields, start_date, end_date
+        ):
+            values = [point[i] for i in idxs]
+            if key not in listing or any(v is None for v in values):
+                continue
+            per_day.setdefault(self._point_date(point), []).append(
+                [key] + [float(v) for v in values]
+            )
+
+        result = []
+        for day, entries in sorted(per_day.items()):
+            if group_by:
+                value = float(
+                    len(
+                        {
+                            listing[e[0]].get(group_by)
+                            for e in entries
+                            if e[1] > 0 and listing[e[0]].get(group_by)
+                        }
+                    )
+                )
+            elif len(fields) == 2:
+                denominator = sum(e[2] for e in entries)
+                if not denominator:
+                    continue
+                value = (
+                    sum(e[1] for e in entries)
+                    / denominator
+                    * config.get("value_scale", 1)
+                )
+            else:
+                value = sum(e[1] for e in entries)
+            result.append({"date": day, "value": value})
+        return result
 
     def fetch_stablecoin_supply_by_token(
         self, start_date: str, end_date: str
@@ -450,30 +528,22 @@ class Blockworks(BaseProvider):
             for d in self._solana_stablecoin_deployments()
             if d.get("id") and d.get("tokenAddress")
         }
-        series_keys = list(deployments)
-        raw_rows: List[Dict[str, Any]] = []
-        for i in range(0, len(series_keys), self.MAX_SERIES_PER_REQUEST):
-            batch = series_keys[i : i + self.MAX_SERIES_PER_REQUEST]
-            data, (value_idx,) = self._query_timeseries(
-                f"/query/timeseries/{self.STABLECOIN_DEPLOYMENT_SUPPLY_MODEL}/{self.GRANULARITY}",
+        raw_rows: List[Dict[str, Any]] = [
+            {
+                "date": self._point_date(point),
+                "mint_address": deployments[key]["tokenAddress"],
+                "symbol": deployments[key].get("symbol"),
+                "circulating_supply_usd": point[idxs[0]],
+            }
+            for key, point, idxs in self._batched_series_points(
+                self.STABLECOIN_DEPLOYMENT_SUPPLY_MODEL,
+                list(deployments),
                 ("circulatingSupplyUSD",),
                 start_date,
                 end_date,
-                extra_params={"series": ",".join(batch)},
             )
-            for series in data.get("series", []):
-                deployment = deployments.get(series.get("key"))
-                if deployment is None:
-                    continue
-                for point in series.get("points", []):
-                    raw_rows.append(
-                        {
-                            "date": self._point_date(point),
-                            "mint_address": deployment["tokenAddress"],
-                            "symbol": deployment.get("symbol"),
-                            "circulating_supply_usd": point[value_idx],
-                        }
-                    )
+            if key in deployments
+        ]
         return stablecoin_supply_rows(
             raw_rows,
             date_field="date",
