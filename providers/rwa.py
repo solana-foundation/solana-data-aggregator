@@ -178,7 +178,7 @@ class Rwa(BaseProvider):
                 },
             },
         },
-        # RWAs: tokenized real-world assets, excluding stablecoins and crypto
+        # RWAs: tokenized real-world assets, excluding stablecoins
         "rwa_total_value": {
             "query": _solana_rwa_query("bridged_token_value_dollar"),
             "methodology": "Value of Distributed RWAs on Solana (tokens that can move between wallets), excluding stablecoins, as RWA.xyz reports it: the Distributed Asset Value figure on its Solana page. Includes tokens held by only a few wallets, such as some fund and private-equity tokens, which other providers may leave out or value differently.",
