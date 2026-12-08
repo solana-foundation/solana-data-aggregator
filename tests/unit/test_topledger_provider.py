@@ -1084,3 +1084,31 @@ def test_fetch_stablecoin_supply_by_token_reads_query_15391() -> None:
         {"date": "2026-07-01", "mint_address": usdc, "token": "USDC", "value": 6.7e9},
         {"date": "2026-07-01", "mint_address": usdt, "token": "USDT", "value": 2.4e9},
     ]
+
+
+def test_fetch_dex_volume_by_app_reads_query_15445() -> None:
+    rows = [
+        {"block_date": "2026-07-01", "dex_name": "raydium", "dex_volume": 9.1e8},
+        {"block_date": "2026-07-01", "dex_name": " orca ", "dex_volume": 4.2e8},
+        {"block_date": "2026-07-01", "dex_name": "stabble", "dex_volume": 0},
+        {"block_date": "2026-07-01", "dex_name": None, "dex_volume": 1.0e6},
+        {  # outside the requested range
+            "block_date": "2026-07-04",
+            "dex_name": "raydium",
+            "dex_volume": 1.0,
+        },
+    ]
+    provider = _make_provider()
+    mock_post = MagicMock(return_value=_immediate_result_resp(rows))
+    with patch.object(provider._session, "post", mock_post):
+        result = provider.fetch_dex_volume_by_app(_START, _END)
+
+    assert "/api/queries/15445/results" in mock_post.call_args.args[0]
+    assert mock_post.call_args.kwargs["json"]["parameters"] == {
+        "start_date": _START,
+        "end_date": _END,
+    }
+    assert result == [
+        {"date": "2026-07-01", "app_name": "raydium", "value": 9.1e8},
+        {"date": "2026-07-01", "app_name": "orca", "value": 4.2e8},
+    ]
