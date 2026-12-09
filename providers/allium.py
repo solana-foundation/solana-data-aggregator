@@ -16,6 +16,23 @@ from metrics.overview import Overview, OverviewMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
 from providers.base import BaseProvider, app_volume_rows, stablecoin_supply_rows
 
+# Solana mints of stablecoins that are vault shares (e.g. sUSDe, an ERC-4626
+# staking vault over USDe). Allium counts them as stablecoins, but they are
+# yield bearing: their price accrues above $1, and the other providers don't
+# count them. Every stablecoin query excludes them with
+# `AND <mint column> NOT IN {vault_share_mints}`.
+# The trait is read from the catalog, not deployments.stablecoin_type, which
+# only holds the outermost wrapper: sUSDe on Solana is "bridged" there.
+# NULL addresses are dropped because NOT IN with a NULL matches no rows.
+VAULT_SHARE_MINTS_SQL = """(
+    SELECT d.address
+    FROM stablecoins.registry.deployments d
+    JOIN stablecoins.registry.catalog c ON c.product_id = d.product_id
+    WHERE d.chain = 'solana'
+      AND d.address IS NOT NULL
+      AND ARRAY_CONTAINS('vault_share'::VARIANT, c.stablecoin_traits)
+)"""
+
 
 class Allium(BaseProvider):
     """Fetch stablecoin metrics from the Allium Explorer API."""
@@ -31,6 +48,7 @@ class Allium(BaseProvider):
                 FROM solana.stablecoins.supply_distribution_daily
                 WHERE date >= DATE '{start_date}'
                   AND date < DATEADD('day', 1, DATE '{end_date}')
+                  AND token_address NOT IN {vault_share_mints}
                 GROUP BY ALL
                 ORDER BY date
             """,
@@ -45,6 +63,7 @@ class Allium(BaseProvider):
                 FROM solana.stablecoins.supply_distribution_daily
                 WHERE date >= DATE '{start_date}'
                   AND date < DATEADD('day', 1, DATE '{end_date}')
+                  AND token_address NOT IN {vault_share_mints}
                 GROUP BY ALL
                 ORDER BY date
             """,
@@ -60,6 +79,7 @@ class Allium(BaseProvider):
             FROM solana.stablecoins.transfers
             WHERE block_timestamp >= DATE '{start_date}'
               AND block_timestamp < DATEADD('day', 1, DATE '{end_date}')
+              AND mint NOT IN {vault_share_mints}
             GROUP BY 1
             ORDER BY 1
         """,
@@ -74,6 +94,7 @@ class Allium(BaseProvider):
             FROM solana.stablecoins.transfers
             WHERE block_timestamp >= DATE '{start_date}'
               AND block_timestamp < DATEADD('day', 1, DATE '{end_date}')
+              AND mint NOT IN {vault_share_mints}
             GROUP BY 1
             ORDER BY 1
         """,
@@ -92,11 +113,13 @@ class Allium(BaseProvider):
                 FROM solana.stablecoins.transfers
                 WHERE block_timestamp >= DATE '{start_date}'
                   AND block_timestamp < DATEADD('day', 1, DATE '{end_date}')
+                  AND mint NOT IN {vault_share_mints}
                 UNION
                 SELECT DATE(block_timestamp) AS day, to_address AS address
                 FROM solana.stablecoins.transfers
                 WHERE block_timestamp >= DATE '{start_date}'
                   AND block_timestamp < DATEADD('day', 1, DATE '{end_date}')
+                  AND mint NOT IN {vault_share_mints}
             ) t
             GROUP BY day
             ORDER BY day
@@ -226,6 +249,7 @@ class Allium(BaseProvider):
                 WHERE currency = 'usd'
                   AND block_timestamp >= '{start_date}'
                   AND block_timestamp <  DATEADD('day', 1, '{end_date}')
+                  AND mint NOT IN {vault_share_mints}
                 GROUP BY 1
                 ORDER BY 1 ASC
             """,
@@ -390,6 +414,7 @@ class Allium(BaseProvider):
         FROM solana.stablecoins.supply_distribution_daily
         WHERE date >= DATE '{start_date}'
           AND date < DATEADD('day', 1, DATE '{end_date}')
+          AND token_address NOT IN {vault_share_mints}
         GROUP BY date, token_address
         ORDER BY date
     """
@@ -503,6 +528,7 @@ class Allium(BaseProvider):
             sql = sql_template.format(
                 start_date=month_start.isoformat(),
                 end_date=month_end.isoformat(),
+                vault_share_mints=VAULT_SHARE_MINTS_SQL,
             )
             print(f"  Chunk: {month_start} → {month_end}")
             all_rows.extend(self._run_sql(sql))
@@ -529,7 +555,11 @@ class Allium(BaseProvider):
             raw_rows = self._run_sql_chunked(config["sql"], start_date, end_date)
         else:
             raw_rows = self._run_sql(
-                config["sql"].format(start_date=start_date, end_date=end_date)
+                config["sql"].format(
+                    start_date=start_date,
+                    end_date=end_date,
+                    vault_share_mints=VAULT_SHARE_MINTS_SQL,
+                )
             )
         for row in raw_rows:
             row_date = str(row.get(config["date_field"], ""))[:10]
