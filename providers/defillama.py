@@ -12,6 +12,7 @@ from metrics.defi import Defi, DefiMetricType
 from metrics.lending import Lending, LendingMetricType
 from metrics.overview import Overview, OverviewMetricType
 from metrics.perps import Perps, PerpsMetricType
+from metrics.rwa import Rwa, RwaMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
 from providers.base import BaseProvider, app_volume_rows, stablecoin_supply_rows
 
@@ -103,6 +104,12 @@ class DefiLlama(BaseProvider):
             "venues": PERP_VENUES,
             # Venues with volume > 0 that day
             "count_positive": True,
+        },
+        # RWAs: daily totals from DefiLlama's RWA dashboard
+        "rwa_total_value": {
+            "endpoint": "/rwa/chart/chain/Solana",
+            "rwa_chart_field": "onChainMcap",
+            "methodology": "Onchain AUM of RWAs on Solana as DefiLlama reports it: the USD value of all their supply onchain, whoever holds it. This is the Total RWA Onchain AUM figure on DefiLlama's Solana RWA page. DefiLlama tracks a different set of tokens than RWA.xyz, so the totals differ.",
         },
     }
 
@@ -412,6 +419,17 @@ class DefiLlama(BaseProvider):
                 result.append({"date": row_date, "value": value})
             return result
 
+        if config.get("rwa_chart_field"):
+            # [{"timestamp", "onChainMcap", "activeAum", "defiActiveTvl"}, ...]
+            raw = self._get(f"{self.base_url}{config['endpoint']}")
+            for entry in raw:
+                row_date = self._ts_to_date(int(entry.get("timestamp", 0)))
+                value = entry.get(config["rwa_chart_field"])
+                if value is None or not (start_date <= row_date <= end_date):
+                    continue
+                result.append({"date": row_date, "value": float(value)})
+            return result
+
         if config.get("fees_overview"):
             raw = self._get(
                 f"{self.base_url}{config['endpoint']}",
@@ -482,7 +500,7 @@ class DefiLlama(BaseProvider):
 
     def get_metric(
         self, metric: str, date: str, chain: str
-    ) -> Defi | Lending | Overview | Perps | Stablecoin | None:
+    ) -> Defi | Lending | Overview | Perps | Rwa | Stablecoin | None:
         """Fetch one metric value and return it as a typed metric model."""
         rows = self.fetch_rows(metric, date, date)
         if not rows:
@@ -534,6 +552,16 @@ class DefiLlama(BaseProvider):
         if metric in perps_metric_map:
             return Perps.from_metric_type(
                 metric_type=perps_metric_map[metric],
+                date=parsed_date,
+                value=value,
+            )
+
+        rwa_metric_map = {
+            "rwa_total_value": RwaMetricType.TOTAL_VALUE,
+        }
+        if metric in rwa_metric_map:
+            return Rwa.from_metric_type(
+                metric_type=rwa_metric_map[metric],
                 date=parsed_date,
                 value=value,
             )
