@@ -6,6 +6,7 @@ from metrics.lending import Lending, LendingMetricType
 from metrics.network import Network, NetworkMetricType
 from metrics.overview import Overview, OverviewMetricType
 from metrics.perps import Perps, PerpsMetricType
+from metrics.rwa import Rwa, RwaMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
 
 __all__ = [
@@ -20,6 +21,8 @@ __all__ = [
     "OverviewMetricType",
     "Perps",
     "PerpsMetricType",
+    "Rwa",
+    "RwaMetricType",
     "Stablecoin",
     "StablecoinMetricType",
 ]
