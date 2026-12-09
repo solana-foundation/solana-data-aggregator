@@ -52,12 +52,12 @@ class Allium(BaseProvider):
         "stablecoin_transfer_volume": {
             "date_field": "day",
             "value_field": "volume_usd",
-            "methodology": "USD transfer volume, deduplicated and filtered per Visa methodology.",
+            "methodology": "USD value of all stablecoin transfers (raw, unfiltered).",
             "sql": """
             SELECT
                 DATE(block_timestamp) AS day,
                 SUM(usd_amount) AS volume_usd
-            FROM solana.assets.stablecoin_transfers
+            FROM solana.stablecoins.transfers
             WHERE block_timestamp >= DATE '{start_date}'
               AND block_timestamp < DATEADD('day', 1, DATE '{end_date}')
             GROUP BY 1
@@ -71,7 +71,7 @@ class Allium(BaseProvider):
             SELECT
                 DATE(block_timestamp) AS day,
                 COUNT(*) AS transfer_count
-            FROM solana.assets.stablecoin_transfers
+            FROM solana.stablecoins.transfers
             WHERE block_timestamp >= DATE '{start_date}'
               AND block_timestamp < DATEADD('day', 1, DATE '{end_date}')
             GROUP BY 1
@@ -82,19 +82,19 @@ class Allium(BaseProvider):
             "date_field": "day",
             "value_field": "active_addresses",
             "chunked": True,
-            "methodology": "Unique stablecoin transfer senders and receivers, excluding inorganic activity.",
+            "methodology": "Unique stablecoin transfer senders and receivers (raw, unfiltered).",
             "sql": """
             SELECT
                 day,
                 COUNT(DISTINCT address) AS active_addresses
             FROM (
                 SELECT DATE(block_timestamp) AS day, from_address AS address
-                FROM solana.assets.stablecoin_transfers
+                FROM solana.stablecoins.transfers
                 WHERE block_timestamp >= DATE '{start_date}'
                   AND block_timestamp < DATEADD('day', 1, DATE '{end_date}')
                 UNION
                 SELECT DATE(block_timestamp) AS day, to_address AS address
-                FROM solana.assets.stablecoin_transfers
+                FROM solana.stablecoins.transfers
                 WHERE block_timestamp >= DATE '{start_date}'
                   AND block_timestamp < DATEADD('day', 1, DATE '{end_date}')
             ) t

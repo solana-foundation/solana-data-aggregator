@@ -241,6 +241,31 @@ class TestGetMetricActiveAddresses:
 
 
 # ---------------------------------------------------------------------------
+# Allium — stablecoin transfer metrics query the current transfers table
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "metric",
+    [
+        "stablecoin_transfer_volume",
+        "stablecoin_transfer_count",
+        "stablecoin_active_addresses",
+    ],
+)
+def test_transfer_metrics_use_stablecoins_transfers(
+    provider: Allium, metric: str
+) -> None:
+    # solana.assets.stablecoin_transfers was deleted by Allium on 2026-12-01.
+    with patch.object(provider, "_run_sql", return_value=[]) as run_sql:
+        provider.get_metric(metric, "2026-01-01", "solana")
+
+    sql = run_sql.call_args.args[0]
+    assert "FROM solana.stablecoins.transfers" in sql
+    assert "solana.assets.stablecoin_transfers" not in sql
+
+
+# ---------------------------------------------------------------------------
 # Allium — date matching
 # ---------------------------------------------------------------------------
 
