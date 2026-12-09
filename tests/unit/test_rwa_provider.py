@@ -127,3 +127,90 @@ def test_every_metric_maps_to_a_typed_model() -> None:
             assert (
                 provider.get_metric(metric, "2026-12-02", "solana") is not None
             ), metric
+
+
+def _resp(body: dict) -> MagicMock:
+    mock_resp = MagicMock()
+    mock_resp.json.return_value = body
+    mock_resp.raise_for_status = MagicMock()
+    return mock_resp
+
+
+def test_fetch_stablecoin_supply_by_token_joins_mints_to_timeseries() -> None:
+    usdc = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+    usdt = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"
+    tokens_resp = _resp(
+        {
+            "results": [
+                {"id": 789, "address": usdc, "asset": {"ticker": "USDC"}},
+                {"id": 790, "address": usdt, "asset": {"ticker": "usdt"}},
+            ],
+            "pagination": {"page": 1, "pageCount": 1},
+        }
+    )
+    timeseries_resp = _resp(
+        {
+            "results": [
+                {
+                    "group": {"id": 789, "type": "token", "name": "Solana USDC"},
+                    "points": [
+                        ["2026-12-06T00:00:00.000Z", 6.3e9],
+                        ["2026-12-07T00:00:00.000Z", 6.9e9],
+                    ],
+                },
+                {
+                    "group": {"id": 790, "type": "token", "name": "Solana USDT"},
+                    "points": [["2026-12-06", 1.8e9], ["2026-12-07", 0.0]],
+                },
+                {  # not in the tokens list, so no mint: dropped
+                    "group": {"id": 999, "type": "token", "name": "Solana XYZ"},
+                    "points": [["2026-12-06", 5.0e6]],
+                },
+            ],
+            "pagination": {"page": 1, "pageCount": 1},
+        }
+    )
+    provider = Rwa(api_key="key")
+
+    with patch.object(
+        provider._session, "get", side_effect=[tokens_resp, timeseries_resp]
+    ) as mock_get:
+        rows = provider.fetch_stablecoin_supply_by_token("2026-12-06", "2026-12-07")
+
+    tokens_call, timeseries_call = mock_get.call_args_list
+    assert tokens_call.args[0].endswith("/tokens")
+    assert timeseries_call.args[0].endswith("/tokens/aggregates/timeseries")
+    query = json.loads(timeseries_call.kwargs["params"]["query"])
+    assert query["aggregate"]["groupBy"] == "token"
+    assert query["filter"]["filters"][0]["filters"] == [
+        {"operator": "equals", "field": "network_name", "value": "Solana"},
+        {"operator": "equals", "field": "asset_class_id", "value": 28},
+        {
+            "operator": "equals",
+            "field": "measure_slug",
+            "value": "bridged_token_market_cap_dollar",
+        },
+    ]
+    assert rows == [
+        {"date": "2026-12-06", "mint_address": usdc, "token": "USDC", "value": 6.3e9},
+        {"date": "2026-12-07", "mint_address": usdc, "token": "USDC", "value": 6.9e9},
+        {"date": "2026-12-06", "mint_address": usdt, "token": "USDT", "value": 1.8e9},
+    ]
+
+
+def test_get_all_pages_follows_page_count() -> None:
+    provider = Rwa(api_key="key")
+    pages = [
+        _resp({"results": [{"id": 1}], "pagination": {"page": 1, "pageCount": 2}}),
+        _resp({"results": [{"id": 2}], "pagination": {"page": 2, "pageCount": 2}}),
+    ]
+
+    with patch.object(provider._session, "get", side_effect=pages) as mock_get:
+        results = provider._get_all_pages("/tokens", {})
+
+    assert results == [{"id": 1}, {"id": 2}]
+    sent_pages = [
+        json.loads(c.kwargs["params"]["query"])["pagination"]["page"]
+        for c in mock_get.call_args_list
+    ]
+    assert sent_pages == [1, 2]
