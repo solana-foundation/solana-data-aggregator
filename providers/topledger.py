@@ -14,7 +14,7 @@ from metrics.network import Network, NetworkMetricType
 from metrics.overview import Overview, OverviewMetricType
 from metrics.perps import Perps, PerpsMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
-from providers.base import BaseProvider, stablecoin_supply_rows
+from providers.base import BaseProvider, app_volume_rows, stablecoin_supply_rows
 
 
 class TopLedger(BaseProvider):
@@ -262,6 +262,9 @@ class TopLedger(BaseProvider):
     # Per-stablecoin daily breakdown behind query 15090: summed per day,
     # circulating_supply_usd equals 15090's marketcap.
     STABLECOIN_SUPPLY_BY_TOKEN_QUERY_ID = 15391
+    # Per-DEX daily breakdown behind query 15093: summed per day, dex_volume
+    # equals 15093's dex_volume.
+    DEX_VOLUME_BY_APP_QUERY_ID = 15445
 
     def __init__(self, *, api_key: Optional[str] = None) -> None:
         resolved = api_key or os.environ.get("TOPLEDGER_API_KEY")
@@ -395,6 +398,26 @@ class TopLedger(BaseProvider):
             mint_field="mint_address",
             token_field="token_symbol",
             value_field="circulating_supply_usd",
+            start_date=start_date,
+            end_date=end_date,
+        )
+
+    def fetch_dex_volume_by_app(
+        self, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        """DEX volume (USD) per app per day, both dates inclusive.
+
+        Returns {"date", "app_name", "value"} records, app_name being Top
+        Ledger's dex_name; summing value per date gives defi_dex_volume.
+        """
+        raw_rows = self._run_query(
+            self.DEX_VOLUME_BY_APP_QUERY_ID, start_date, end_date
+        )
+        return app_volume_rows(
+            raw_rows,
+            date_field="block_date",
+            app_field="dex_name",
+            value_field="dex_volume",
             start_date=start_date,
             end_date=end_date,
         )
