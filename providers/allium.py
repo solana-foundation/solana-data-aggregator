@@ -201,36 +201,17 @@ class Allium(BaseProvider):
             """,
         },
         "overview_median_fee": {
-            "date_field": "day",
-            "value_field": "median_fee_usd",
-            "chunked": True,
-            "methodology": "Median fee paid by non-vote transactions (successful and failed), converted from lamports to USD at the day's average hourly SOL price.",
+            "date_field": "activity_date",
+            "value_field": "median_transaction_fees_usd",
+            "methodology": "Daily median transaction fee in USD, precomputed by Allium in solana.metrics.overview (values from 2026-11-01).",
             "sql": """
-                WITH fees AS (
-                    SELECT
-                        block_timestamp::DATE AS day,
-                        MEDIAN(fee) AS median_fee_lamports
-                    FROM solana.raw.nonvoting_transactions
-                    WHERE block_timestamp >= '{start_date}'
-                      AND block_timestamp < DATEADD('day', 1, '{end_date}')
-                    GROUP BY 1
-                ),
-                sol_price AS (
-                    SELECT
-                        timestamp::DATE AS day,
-                        AVG(price) AS price_usd
-                    FROM common.prices.hourly
-                    WHERE chain = 'solana'
-                      AND address = 'So11111111111111111111111111111111111111111'
-                      AND timestamp >= '{start_date}'
-                      AND timestamp < DATEADD('day', 1, '{end_date}')
-                    GROUP BY 1
-                )
                 SELECT
-                    f.day,
-                    f.median_fee_lamports / 1e9 * p.price_usd AS median_fee_usd
-                FROM fees f
-                JOIN sol_price p ON p.day = f.day
+                    activity_date,
+                    median_transaction_fees_usd
+                FROM solana.metrics.overview
+                WHERE activity_date >= '{start_date}'
+                  AND activity_date < DATEADD('day', 1, '{end_date}')
+                  AND median_transaction_fees_usd IS NOT NULL
                 ORDER BY 1 ASC
             """,
         },
