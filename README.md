@@ -23,7 +23,7 @@ If you believe a provider should be shown by default on [solana.com/data](https:
 
 ## Project Layout
 - `metrics/`: typed metric models and metadata mapping
-- `providers/`: provider interfaces (Allium, Artemis, Bitquery, Blockworks, DefiLlama, Dune, Goldsky, RWA, Solscan, Stakewiz, TokenTerminal, ValidatorsApp)
+- `providers/`: provider interfaces (Allium, Bitquery, Blockworks, DefiLlama, Dune, Goldsky, RWA, Solscan, Stakewiz, TokenTerminal, ValidatorsApp)
 - `tests/unit/`: isolated provider and model behavior tests
 - `tests/integration/`: live API integration tests
 - `tests/conftest.py`: shared pytest fixtures and test setup
@@ -81,7 +81,7 @@ python main.py
 python main.py --providers token_terminal --start 2026-06-15 --end 2026-06-15
 
 # Multiple providers, custom date range
-python main.py --providers artemis,dune --start 2026-06-09 --end 2026-06-15
+python main.py --providers allium,dune --start 2026-06-09 --end 2026-06-15
 ```
 
 Output files are written to `_output/<provider>.json`, with all metrics for that provider in a single file. Providers without a configured API key are skipped automatically.
