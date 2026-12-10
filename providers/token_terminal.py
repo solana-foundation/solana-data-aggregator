@@ -21,6 +21,19 @@ class TokenTerminal(BaseProvider):
     """Fetch metrics from the Token Terminal v2 API."""
 
     METRIC_MAP: Dict[str, Dict[str, Any]] = {
+        "defi_dex_volume_unfiltered": {
+            "metric_id": "unfiltered_trading_volume",
+            "date_field": "timestamp",
+            "value_field": "unfiltered_trading_volume",
+            "methodology": (
+                "Daily USD volume of indexed Solana swaps without downstream wash "
+                "or leg-divergence exclusions. Counts the priced input leg, falling "
+                "back to output, at daily average token prices. Includes routed "
+                "swap hops. Upstream source and price-quality constraints remain. "
+                "Unpriced swaps and missing days are omitted. Distinct from "
+                "standard ecosystem DEX trading volume."
+            ),
+        },
         "overview_app_revenue": {
             "metric_id": "revenue",
             "methodology": (
@@ -256,6 +269,7 @@ class TokenTerminal(BaseProvider):
 
     _DEFI_METRIC_TYPE_MAP: Dict[str, DefiMetricType] = {
         "defi_dex_volume": DefiMetricType.DEX_VOLUME,
+        "defi_dex_volume_unfiltered": DefiMetricType.DEX_VOLUME_UNFILTERED,
         "defi_dex_count": DefiMetricType.DEX_COUNT,
         "defi_dex_transactions": DefiMetricType.DEX_TRANSACTIONS,
     }

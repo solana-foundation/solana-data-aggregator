@@ -880,3 +880,25 @@ def test_fetch_stablecoin_supply_by_token_maps_sol_supply_to_mint():
     assert "reference_asset_ids" not in get.call_args_list[0].kwargs["params"]
     assert get.call_args.args == ("/metrics/asset_market_cap_circulating",)
     assert get.call_args.kwargs["params"]["chain_ids"] == "solana"
+
+
+def test_unfiltered_dex_volume_uses_distinct_metric_and_preserves_standard():
+    provider = TokenTerminal(api_key="test-key")
+    response = _mock_response(
+        [
+            {"timestamp": "2026-12-09", "unfiltered_trading_volume": 2873385361.03},
+            {"timestamp": "2026-12-08", "unfiltered_trading_volume": None},
+        ]
+    )
+    with patch.object(provider._session, "get", return_value=response) as get:
+        metric = provider.get_metric(
+            "defi_dex_volume_unfiltered", "2026-12-09", "solana"
+        )
+    assert get.call_args.kwargs["params"]["metric_ids"] == "unfiltered_trading_volume"
+    assert metric.value == 2873385361.03
+    assert metric.unit == "USD"
+    assert metric.metric_type.value == "dex_volume_unfiltered"
+    assert (
+        provider.METRIC_MAP["defi_dex_volume"]["metric_id"]
+        == "ecosystem_dex_trading_volume"
+    )
