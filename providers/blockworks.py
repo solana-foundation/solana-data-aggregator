@@ -13,7 +13,7 @@ from metrics.lending import Lending, LendingMetricType
 from metrics.overview import Overview, OverviewMetricType
 from metrics.perps import Perps, PerpsMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
-from providers.base import BaseProvider, stablecoin_supply_rows
+from providers.base import BaseProvider, app_volume_rows, stablecoin_supply_rows
 
 SOLANA_NETWORK_ID = "b204e48e-9812-43e6-a00b-5fcfd40e04a2"
 SOL_ASSET_ID = "b3d5d66c-26a2-404c-9325-91dc714a722b"
@@ -186,6 +186,12 @@ class Blockworks(BaseProvider):
     # Timeseries requests name at most MAX_SERIES_PER_REQUEST series.
     STABLECOIN_DEPLOYMENTS_MODEL = "stablecoin-deployments"
     STABLECOIN_DEPLOYMENT_SUPPLY_MODEL = "stablecoins-by-deployment"
+    # DEX volume by app: the tabular model lists Solana DEX deployments (one
+    # per protocol version, e.g. raydium_clmm-v1_solana); the timeseries model
+    # has one series per deployment. Summed per day they equal the blockchains
+    # dex-volume-usd total that defi_dex_volume reads.
+    DEX_DEPLOYMENTS_MODEL = "spot-dex-protocol-chains"
+    DEX_DEPLOYMENT_VOLUME_MODEL = "spot-dex-protocols-by-chain"
     TABULAR_PAGE_SIZE = 1000
     MAX_SERIES_PER_REQUEST = 10
 
@@ -550,6 +556,49 @@ class Blockworks(BaseProvider):
             mint_field="mint_address",
             token_field="symbol",
             value_field="circulating_supply_usd",
+            start_date=start_date,
+            end_date=end_date,
+        )
+
+    def fetch_dex_volume_by_app(
+        self, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        """DEX volume (USD) per app per day, both dates inclusive.
+
+        Returns {"date", "app_name", "value"} records, app_name being Blockworks'
+        exchangeID; summing value per date gives defi_dex_volume. A protocol's
+        versions (e.g. Raydium AMM v4, CLMM, CPMM) are summed into one app.
+        """
+        deployments = {
+            d["id"]: d
+            for d in self._solana_tabular_rows(
+                self.DEX_DEPLOYMENTS_MODEL, ("id", "exchangeID")
+            )
+            if d.get("id")
+        }
+        per_app: Dict[Tuple[str, str], float] = {}
+        for key, point, idxs in self._batched_series_points(
+            self.DEX_DEPLOYMENT_VOLUME_MODEL,
+            list(deployments),
+            ("volume-usd",),
+            start_date,
+            end_date,
+        ):
+            value = point[idxs[0]]
+            if key not in deployments or value is None:
+                continue
+            # Fall back to the series key so volume is never silently dropped
+            app = deployments[key].get("exchangeID") or key
+            day = self._point_date(point)
+            per_app[(day, app)] = per_app.get((day, app), 0.0) + float(value)
+        return app_volume_rows(
+            (
+                {"date": day, "app_name": app, "volume_usd": value}
+                for (day, app), value in sorted(per_app.items())
+            ),
+            date_field="date",
+            app_field="app_name",
+            value_field="volume_usd",
             start_date=start_date,
             end_date=end_date,
         )

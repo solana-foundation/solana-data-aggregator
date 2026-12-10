@@ -718,3 +718,90 @@ def test_fetch_stablecoin_supply_by_token_raises_on_deployments_error() -> None:
     with patch.object(provider._session, "get", return_value=error):
         with pytest.raises(RuntimeError, match="forbidden"):
             provider.fetch_stablecoin_supply_by_token("2026-11-23", "2026-11-23")
+
+
+def _dex_volume_response(series: dict) -> MagicMock:
+    """spot-dex-protocols-by-chain batch response: {series key: points}."""
+    return _series_response(["volume-usd"], series)
+
+
+def test_fetch_dex_volume_by_app_sums_versions_per_exchange() -> None:
+    provider = Blockworks(api_key="key")
+    deployments = _listing_response(
+        [
+            {"id": "raydium_amm-v4_solana", "exchangeID": "raydium"},
+            {"id": "raydium_clmm-v1_solana", "exchangeID": "raydium"},
+            {"id": "orca_whirlpool_solana", "exchangeID": "orca"},
+            {"id": "humidifi_v1_solana", "exchangeID": "humidifi"},
+            {"id": "noexchange_v1_solana", "exchangeID": None},
+        ]
+    )
+    volume = _dex_volume_response(
+        {
+            "raydium_amm-v4_solana": [[_NOV22, 100.0], [_NOV23, 110.0]],
+            "raydium_clmm-v1_solana": [[_NOV22, 50.0], [_NOV23, None]],
+            "orca_whirlpool_solana": [[_NOV22, 80.0], [_NOV23, 90.0]],
+            # zero volume is dropped; an empty series contributes nothing
+            "humidifi_v1_solana": [[_NOV22, 0.0]],
+            "noexchange_v1_solana": [[_NOV23, 5.0]],
+        }
+    )
+
+    with patch.object(
+        provider._session, "get", side_effect=[deployments, volume]
+    ) as mock_get:
+        rows = provider.fetch_dex_volume_by_app("2026-11-22", "2026-11-23")
+
+    listing_call, volume_call = mock_get.call_args_list
+    assert listing_call.args[0] == (
+        "https://api.blockworks.com/query/tabular/spot-dex-protocol-chains"
+    )
+    assert listing_call.kwargs["params"]["chainEq"] == "solana"
+    assert volume_call.args[0] == (
+        "https://api.blockworks.com/query/timeseries/spot-dex-protocols-by-chain/1d"
+    )
+    assert volume_call.kwargs["params"] == {
+        "start": "2026-11-22",
+        "end": "2026-11-24",
+        "selections": "volume-usd",
+        "series": "raydium_amm-v4_solana,raydium_clmm-v1_solana,"
+        "orca_whirlpool_solana,humidifi_v1_solana,noexchange_v1_solana",
+    }
+    assert rows == [
+        {"date": "2026-11-22", "app_name": "orca", "value": 80.0},
+        {"date": "2026-11-22", "app_name": "raydium", "value": 150.0},
+        # no exchangeID: the series key is the app name, so no volume is lost
+        {"date": "2026-11-23", "app_name": "noexchange_v1_solana", "value": 5.0},
+        {"date": "2026-11-23", "app_name": "orca", "value": 90.0},
+        {"date": "2026-11-23", "app_name": "raydium", "value": 110.0},
+    ]
+
+
+def test_fetch_dex_volume_by_app_requests_at_most_ten_series_per_call() -> None:
+    provider = Blockworks(api_key="key")
+    keys = [f"dex{i:02d}_v1_solana" for i in range(12)]
+    deployments = _listing_response(
+        [{"id": k, "exchangeID": k.split("_")[0]} for k in keys]
+    )
+    first = _dex_volume_response({k: [[_NOV23, 1.0]] for k in keys[:10]})
+    second = _dex_volume_response({k: [[_NOV23, 1.0]] for k in keys[10:]})
+
+    with patch.object(
+        provider._session, "get", side_effect=[deployments, first, second]
+    ) as mock_get:
+        rows = provider.fetch_dex_volume_by_app("2026-11-23", "2026-11-23")
+
+    batches = [
+        c.kwargs["params"]["series"].split(",") for c in mock_get.call_args_list[1:]
+    ]
+    assert [len(b) for b in batches] == [10, 2]
+    assert sorted(r["app_name"] for r in rows) == sorted(k.split("_")[0] for k in keys)
+
+
+def test_fetch_dex_volume_by_app_raises_on_listing_error() -> None:
+    provider = Blockworks(api_key="key")
+    error = _mock_response({"error": "forbidden", "data": None})
+
+    with patch.object(provider._session, "get", return_value=error):
+        with pytest.raises(RuntimeError, match="forbidden"):
+            provider.fetch_dex_volume_by_app("2026-11-23", "2026-11-23")
