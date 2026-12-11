@@ -7,7 +7,7 @@ required env var are skipped automatically.
 
 Usage:
     python main.py
-    python main.py --providers artemis,dune --start 2026-06-09 --end 2026-06-15
+    python main.py --providers allium,dune --start 2026-06-09 --end 2026-06-15
     python main.py --methodology
 """
 
@@ -23,7 +23,6 @@ from typing import Any, Dict, List, Optional, Type
 from dotenv import load_dotenv
 
 from providers.allium import Allium
-from providers.artemis import Artemis
 from providers.base import BaseProvider
 from providers.blockworks import Blockworks
 from providers.defillama import DefiLlama
@@ -46,7 +45,6 @@ LOOKBACK_DAYS = 7
 # (cli name, class, required env var or None if no key needed)
 PROVIDER_REGISTRY: List[tuple[str, Type[BaseProvider], Optional[str]]] = [
     ("allium", Allium, "ALLIUM_API_KEY"),
-    ("artemis", Artemis, "ARTEMIS_API_KEY"),
     ("blockworks", Blockworks, "BLOCKWORKS_API_KEY"),
     ("defillama", DefiLlama, "DEFILLAMA_API_KEY"),
     ("dexpaprika", DexPaprika, None),
@@ -99,7 +97,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--providers",
-        help="Comma-separated provider names to run (e.g. artemis,dune). Defaults to all providers with a configured key.",
+        help="Comma-separated provider names to run (e.g. allium,dune). Defaults to all providers with a configured key.",
     )
     parser.add_argument(
         "--start",
