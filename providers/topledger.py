@@ -14,7 +14,7 @@ from metrics.network import Network, NetworkMetricType
 from metrics.overview import Overview, OverviewMetricType
 from metrics.perps import Perps, PerpsMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
-from providers.base import BaseProvider, app_volume_rows, stablecoin_supply_rows
+from providers.base import BaseProvider, defi_volume_rows, stablecoin_supply_rows
 
 
 class TopLedger(BaseProvider):
@@ -413,7 +413,7 @@ class TopLedger(BaseProvider):
         raw_rows = self._run_query(
             self.DEX_VOLUME_BY_APP_QUERY_ID, start_date, end_date
         )
-        return app_volume_rows(
+        return defi_volume_rows(
             raw_rows,
             date_field="block_date",
             app_field="dex_name",
