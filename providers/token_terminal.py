@@ -14,7 +14,7 @@ from metrics.lending import Lending, LendingMetricType
 from metrics.network import Network, NetworkMetricType
 from metrics.overview import Overview, OverviewMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
-from providers.base import BaseProvider, app_volume_rows, stablecoin_supply_rows
+from providers.base import BaseProvider, defi_volume_rows, stablecoin_supply_rows
 
 
 class TokenTerminal(BaseProvider):
@@ -603,7 +603,7 @@ class TokenTerminal(BaseProvider):
             if value is not None and not math.isfinite(float(value)):
                 raise ValueError("Invalid DEX metric value")
             raw_rows.append(row)
-        return app_volume_rows(
+        return defi_volume_rows(
             raw_rows,
             date_field="timestamp",
             app_field="project_id",

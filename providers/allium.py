@@ -14,7 +14,7 @@ from metrics.lending import Lending, LendingMetricType
 from metrics.network import Network, NetworkMetricType
 from metrics.overview import Overview, OverviewMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
-from providers.base import BaseProvider, app_volume_rows, stablecoin_supply_rows
+from providers.base import BaseProvider, defi_volume_rows, stablecoin_supply_rows
 
 
 class Allium(BaseProvider):
@@ -575,7 +575,7 @@ class Allium(BaseProvider):
         raw_rows = self._run_sql_chunked(
             self.DEX_VOLUME_BY_APP_SQL, start_date, end_date
         )
-        return app_volume_rows(
+        return defi_volume_rows(
             raw_rows,
             date_field="date",
             app_field="project",

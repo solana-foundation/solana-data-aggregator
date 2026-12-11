@@ -13,7 +13,7 @@ from metrics.defi import Defi, DefiMetricType
 from metrics.network import Network, NetworkMetricType
 from metrics.overview import Overview, OverviewMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
-from providers.base import BaseProvider, app_volume_rows, stablecoin_supply_rows
+from providers.base import BaseProvider, defi_volume_rows, stablecoin_supply_rows
 
 
 class Dune(BaseProvider):
@@ -507,7 +507,7 @@ class Dune(BaseProvider):
         raw_rows = self._run_sql(
             self.DEX_VOLUME_BY_APP_SQL.format(start_date=start_date, end_date=end_date)
         )
-        return app_volume_rows(
+        return defi_volume_rows(
             raw_rows,
             date_field="block_date",
             app_field="project",

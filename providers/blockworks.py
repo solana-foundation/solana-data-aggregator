@@ -13,7 +13,7 @@ from metrics.lending import Lending, LendingMetricType
 from metrics.overview import Overview, OverviewMetricType
 from metrics.perps import Perps, PerpsMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
-from providers.base import BaseProvider, app_volume_rows, stablecoin_supply_rows
+from providers.base import BaseProvider, defi_volume_rows, stablecoin_supply_rows
 
 SOLANA_NETWORK_ID = "b204e48e-9812-43e6-a00b-5fcfd40e04a2"
 SOL_ASSET_ID = "b3d5d66c-26a2-404c-9325-91dc714a722b"
@@ -591,7 +591,7 @@ class Blockworks(BaseProvider):
             app = deployments[key].get("exchangeID") or key
             day = self._point_date(point)
             per_app[(day, app)] = per_app.get((day, app), 0.0) + float(value)
-        return app_volume_rows(
+        return defi_volume_rows(
             (
                 {"date": day, "app_name": app, "volume_usd": value}
                 for (day, app), value in sorted(per_app.items())

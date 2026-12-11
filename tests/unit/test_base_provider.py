@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from providers.base import app_volume_rows, stablecoin_supply_rows
+from providers.base import defi_volume_rows, stablecoin_supply_rows
 
 USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 USDT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"
@@ -34,7 +34,7 @@ def test_stablecoin_supply_rows_normalizes_and_filters() -> None:
     ]
 
 
-def test_app_volume_rows_keeps_provider_names_and_filters() -> None:
+def test_defi_volume_rows_keeps_provider_names_and_filters() -> None:
     raw = [
         {"d": "2026-01-01T00:00:00", "a": "raydium", "v": 10},
         {"d": "2026-01-02", "a": " Raydium AMM ", "v": "5.5"},  # trimmed, case kept
@@ -45,7 +45,7 @@ def test_app_volume_rows_keeps_provider_names_and_filters() -> None:
         {"d": "2026-01-01", "a": "meteora", "v": 0},  # no volume
         {"d": "2026-01-02", "a": "meteora", "v": -3.0},  # bad data
     ]
-    rows = app_volume_rows(
+    rows = defi_volume_rows(
         raw,
         date_field="d",
         app_field="a",

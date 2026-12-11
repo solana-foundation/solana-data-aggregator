@@ -13,7 +13,7 @@ from metrics.lending import Lending, LendingMetricType
 from metrics.overview import Overview, OverviewMetricType
 from metrics.perps import Perps, PerpsMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
-from providers.base import BaseProvider, app_volume_rows, stablecoin_supply_rows
+from providers.base import BaseProvider, defi_volume_rows, stablecoin_supply_rows
 
 # Solana perp venues included in the perps metrics (DefiLlama protocol names in the
 # protocol-breakdown charts). GMX Solana is GmTrade. Pacifica is excluded: DefiLlama
@@ -304,7 +304,7 @@ class DefiLlama(BaseProvider):
             for ts, protocols in chart
             for protocol, value in protocols.items()
         ]
-        return app_volume_rows(
+        return defi_volume_rows(
             raw_rows,
             date_field="date",
             app_field="protocol",

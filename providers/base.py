@@ -42,7 +42,7 @@ def stablecoin_supply_rows(
     return result
 
 
-def app_volume_rows(
+def defi_volume_rows(
     raw_rows: Iterable[Dict[str, Any]],
     *,
     date_field: str,
