@@ -8,7 +8,7 @@ import pytest
 
 from metrics.overview import OverviewMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
-from providers.allium import VAULT_SHARE_MINTS_SQL, Allium
+from providers.allium import EXCLUDED_STABLECOIN_MINTS_SQL, Allium
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -312,15 +312,17 @@ _USDT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"
         "stablecoin_count",
     ],
 )
-def test_stablecoin_queries_exclude_vault_shares(provider: Allium, metric: str) -> None:
-    """Vault shares like sUSDe are left out of every stablecoin metric."""
+def test_stablecoin_queries_exclude_derivatives(provider: Allium, metric: str) -> None:
+    """Vault shares, lending receipts and yield-bearing tokens (e.g. sUSDe,
+    USDKY) are left out of every stablecoin metric."""
     with patch.object(provider, "_run_sql", return_value=[]) as run_sql:
         provider.fetch_rows(metric, "2026-01-01", "2026-01-02")
 
     sql = run_sql.call_args.args[0]
-    assert "{vault_share_mints}" not in sql
-    assert f"NOT IN {VAULT_SHARE_MINTS_SQL}" in sql
-    assert "ARRAY_CONTAINS('vault_share'::VARIANT, c.stablecoin_traits)" in sql
+    assert "{excluded_mints}" not in sql
+    assert f"NOT IN {EXCLUDED_STABLECOIN_MINTS_SQL}" in sql
+    for trait in ("vault_share", "lending_receipt", "yield_bearing"):
+        assert f"ARRAY_CONTAINS('{trait}'::VARIANT, c.stablecoin_traits)" in sql
 
 
 class TestFetchStablecoinSupplyByToken:
@@ -350,7 +352,7 @@ class TestFetchStablecoinSupplyByToken:
         first_sql, second_sql = (call.args[0] for call in run_sql.call_args_list)
         assert "solana.stablecoins.supply_distribution_daily" in first_sql
         assert "GROUP BY date, token_address" in first_sql
-        assert f"token_address NOT IN {VAULT_SHARE_MINTS_SQL}" in first_sql
+        assert f"token_address NOT IN {EXCLUDED_STABLECOIN_MINTS_SQL}" in first_sql
         assert "DATE '2026-01-31'" in first_sql
         assert "DATE '2026-02-01'" in second_sql
         assert rows == [
