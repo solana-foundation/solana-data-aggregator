@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from metrics.overview import OverviewMetricType
+from metrics.rwa import Rwa, RwaMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
 from providers.allium import Allium
 
@@ -416,3 +417,38 @@ class TestMedianFee:
         assert result.metric_type == OverviewMetricType.MEDIAN_FEE
         assert result.value == pytest.approx(0.000436)
         assert result.unit == "USD"
+
+
+# ---------------------------------------------------------------------------
+# Allium — RWA metrics (rwa.metrics.overview_daily)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("metric", "column", "metric_type"),
+    [
+        ("rwa_total_value", "market_cap_usd", RwaMetricType.TOTAL_VALUE),
+        ("rwa_holders", "holders", RwaMetricType.HOLDERS),
+        ("rwa_transfer_volume", "transfers_usd", RwaMetricType.TRANSFER_VOLUME),
+    ],
+)
+def test_rwa_metric_sums_one_column_for_solana(
+    provider: Allium, metric: str, column: str, metric_type: RwaMetricType
+) -> None:
+    rows = [{"date": "2026-12-06", "value": 1_234.0}]
+
+    with patch.object(
+        provider._session, "post", side_effect=_mock_two_step(rows)
+    ) as mock_post:
+        result = provider.get_metric(metric, "2026-12-06", "solana")
+
+    sql = mock_post.call_args_list[0].kwargs["json"]["config"]["sql"]
+    assert "FROM rwa.metrics.overview_daily" in sql
+    assert "chain = 'solana'" in sql
+    assert f"SUM({column}) AS value" in sql
+    assert "date >= DATE '2026-12-06'" in sql
+    assert "DATEADD('day', 1, DATE '2026-12-06')" in sql
+
+    assert isinstance(result, Rwa)
+    assert result.metric_type == metric_type
+    assert result.value == 1_234.0

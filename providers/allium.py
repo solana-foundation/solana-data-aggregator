@@ -13,8 +13,27 @@ from metrics.defi import Defi, DefiMetricType
 from metrics.lending import Lending, LendingMetricType
 from metrics.network import Network, NetworkMetricType
 from metrics.overview import Overview, OverviewMetricType
+from metrics.rwa import Rwa, RwaMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
 from providers.base import BaseProvider, app_volume_rows, stablecoin_supply_rows
+
+
+def _solana_rwa_sql(column: str) -> str:
+    """Daily Solana sum of one rwa.metrics.overview_daily column across RWA tokens.
+
+    Allium's RWA set leaves out stablecoins and crypto-native tokens.
+    """
+    return f"""
+        SELECT
+            date,
+            SUM({column}) AS value
+        FROM rwa.metrics.overview_daily
+        WHERE chain = 'solana'
+          AND date >= DATE '{{start_date}}'
+          AND date < DATEADD('day', 1, DATE '{{end_date}}')
+        GROUP BY date
+        ORDER BY date
+    """
 
 
 class Allium(BaseProvider):
@@ -375,6 +394,25 @@ class Allium(BaseProvider):
                 ORDER BY 1
             """,
         },
+        # RWAs: tokenized real-world assets, excluding stablecoins
+        "rwa_total_value": {
+            "date_field": "date",
+            "value_field": "value",
+            "methodology": "Sum of market cap (price times supply) across the RWA tokens Allium tracks on Solana. Allium's RWA set leaves out stablecoins and crypto-native tokens, and tracks a different set of tokens than RWA.xyz, so the totals differ.",
+            "sql": _solana_rwa_sql("market_cap_usd"),
+        },
+        "rwa_holders": {
+            "date_field": "date",
+            "value_field": "value",
+            "methodology": "Sum of per-token holder counts (addresses with a non-zero balance) across Allium's Solana RWA tokens. A wallet holding several RWAs counts once per token.",
+            "sql": _solana_rwa_sql("holders"),
+        },
+        "rwa_transfer_volume": {
+            "date_field": "date",
+            "value_field": "value",
+            "methodology": "USD value of all transfers of Allium's Solana RWA tokens that day, including mints and burns.",
+            "sql": _solana_rwa_sql("transfers_usd"),
+        },
     }
 
     BASE_URL = "https://api.allium.so/api/v1"
@@ -586,7 +624,7 @@ class Allium(BaseProvider):
 
     def get_metric(
         self, metric: str, date: str, chain: str
-    ) -> Stablecoin | Overview | Defi | Lending | Network | None:
+    ) -> Stablecoin | Overview | Defi | Lending | Network | Rwa | None:
         """Fetch one metric value and return it as a typed metric model."""
         rows = self.fetch_rows(metric, date, date)
         if not rows:
@@ -646,6 +684,18 @@ class Allium(BaseProvider):
         if metric in network_metric_map:
             return Network.from_metric_type(
                 metric_type=network_metric_map[metric],
+                date=parsed_date,
+                value=value,
+            )
+
+        rwa_metric_map = {
+            "rwa_total_value": RwaMetricType.TOTAL_VALUE,
+            "rwa_holders": RwaMetricType.HOLDERS,
+            "rwa_transfer_volume": RwaMetricType.TRANSFER_VOLUME,
+        }
+        if metric in rwa_metric_map:
+            return Rwa.from_metric_type(
+                metric_type=rwa_metric_map[metric],
                 date=parsed_date,
                 value=value,
             )
