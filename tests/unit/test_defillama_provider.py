@@ -9,6 +9,7 @@ import pytest
 
 from metrics.lending import Lending, LendingMetricType
 from metrics.perps import Perps, PerpsMetricType
+from metrics.rwa import Rwa, RwaMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
 from providers.defillama import DefiLlama
 
@@ -669,3 +670,57 @@ def test_fetch_rows_stablecoin_supply_keeps_today() -> None:
         )
 
     assert rows == [{"date": "2026-12-02", "value": 12_000_000_000.0}]
+
+
+# RWA chain chart: one point per day with DefiLlama's three RWA totals.
+_RWA_CHAIN_CHART = [
+    {
+        "timestamp": 1796083200,
+        "onChainMcap": 3_400_000_000.0,
+        "activeAum": 2_950_000_000.0,
+        "defiActiveTvl": 660_000_000.0,
+    },  # 2026-12-01
+    {
+        "timestamp": 1796169600,
+        "onChainMcap": None,
+        "activeAum": 2_960_000_000.0,
+        "defiActiveTvl": 665_000_000.0,
+    },  # 2026-12-02
+    {
+        "timestamp": 1796256000,
+        "onChainMcap": 3_410_000_000.0,
+        "activeAum": 2_970_000_000.0,
+        "defiActiveTvl": 669_000_000.0,
+    },  # 2026-12-03
+]
+
+
+def test_fetch_rows_rwa_total_value_reads_onchain_aum() -> None:
+    provider = DefiLlama()
+
+    with patch.object(
+        provider._session, "get", return_value=_make_mock_resp(_RWA_CHAIN_CHART)
+    ) as mock_get:
+        rows = provider.fetch_rows("rwa_total_value", "2026-12-01", "2026-12-03")
+
+    assert mock_get.call_args.args[0] == (
+        "https://pro-api.llama.fi/rwa/chart/chain/Solana"
+    )
+    # 2026-12-02 has no Onchain AUM, so it is skipped rather than read as 0
+    assert rows == [
+        {"date": "2026-12-01", "value": 3_400_000_000.0},
+        {"date": "2026-12-03", "value": 3_410_000_000.0},
+    ]
+
+
+def test_get_metric_rwa_total_value_returns_rwa_metric() -> None:
+    provider = DefiLlama()
+
+    with patch.object(
+        provider._session, "get", return_value=_make_mock_resp(_RWA_CHAIN_CHART)
+    ):
+        result = provider.get_metric("rwa_total_value", "2026-12-03", "solana")
+
+    assert isinstance(result, Rwa)
+    assert result.metric_type == RwaMetricType.TOTAL_VALUE
+    assert result.value == 3_410_000_000.0
