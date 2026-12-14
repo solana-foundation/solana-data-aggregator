@@ -746,6 +746,28 @@ def test_get_metric_defi_dex_volume_returns_defi_model() -> None:
     assert result.date == datetime.date.fromisoformat(_START)
 
 
+def test_fetch_rows_defi_dex_volume_unfiltered_uses_query_15453() -> None:
+    provider = _make_provider()
+    mock_post = MagicMock(return_value=_immediate_result_resp(_DEX_VOLUME_ROWS))
+
+    with patch.object(provider._session, "post", mock_post):
+        rows = provider.fetch_rows("defi_dex_volume_unfiltered", _START, "2026-07-02")
+
+    assert rows[0] == {"date": "2026-07-01", "value": pytest.approx(4_200_000_000.0)}
+    assert "/api/queries/15453/results" in mock_post.call_args.args[0]
+
+
+def test_get_metric_defi_dex_volume_unfiltered_returns_defi_model() -> None:
+    provider = _make_provider()
+    with patch.object(
+        provider._session, "post", return_value=_immediate_result_resp(_DEX_VOLUME_ROWS)
+    ):
+        result = provider.get_metric("defi_dex_volume_unfiltered", _START, "solana")
+
+    assert isinstance(result, Defi)
+    assert result.metric_type == DefiMetricType.DEX_VOLUME_UNFILTERED
+
+
 def test_get_metric_defi_dex_traders_returns_defi_model() -> None:
     provider = _make_provider()
     with patch.object(

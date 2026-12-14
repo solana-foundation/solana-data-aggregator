@@ -14,6 +14,7 @@ class DefiMetricType(str, Enum):
     """Supported DeFi metric categories."""
 
     DEX_VOLUME = "dex_volume"
+    DEX_VOLUME_UNFILTERED = "dex_volume_unfiltered"
     DEX_TRADERS = "dex_traders"
     DEX_TRANSACTIONS = "dex_transactions"
     DEX_COUNT = "dex_count"
@@ -24,6 +25,11 @@ _METRIC_METADATA: dict[DefiMetricType, dict[str, str]] = {
         "name": "DEX Volume",
         "unit": "USD",
         "description": "Daily spot trading volume across DEXes on Solana in USD",
+    },
+    DefiMetricType.DEX_VOLUME_UNFILTERED: {
+        "name": "Unfiltered DEX Volume",
+        "unit": "USD",
+        "description": "Daily spot trading volume across DEXes on Solana in USD, before wash-trading filters",
     },
     DefiMetricType.DEX_TRADERS: {
         "name": "DEX Traders",

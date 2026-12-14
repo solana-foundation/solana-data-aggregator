@@ -139,6 +139,12 @@ class TopLedger(BaseProvider):
             "value_field": "dex_volume",
             "methodology": "USD value of spot DEX trades excluding Pump wash trading and filtered pools",
         },
+        "defi_dex_volume_unfiltered": {
+            "query_id": 15453,
+            "date_field": "block_date",
+            "value_field": "dex_volume",
+            "methodology": "USD value of spot DEX trades without the Orca pool filter used for DEX Volume. A few known spam mints are still left unpriced.",
+        },
         "defi_dex_transactions": {
             "query_id": 15103,
             "date_field": "block_date",
@@ -236,6 +242,7 @@ class TopLedger(BaseProvider):
 
     _DEFI_METRIC_TYPE_MAP: Dict[str, DefiMetricType] = {
         "defi_dex_volume": DefiMetricType.DEX_VOLUME,
+        "defi_dex_volume_unfiltered": DefiMetricType.DEX_VOLUME_UNFILTERED,
         "defi_dex_transactions": DefiMetricType.DEX_TRANSACTIONS,
         "defi_dex_traders": DefiMetricType.DEX_TRADERS,
         "defi_dex_count": DefiMetricType.DEX_COUNT,
