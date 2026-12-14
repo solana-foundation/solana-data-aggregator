@@ -82,6 +82,9 @@ python main.py --providers token_terminal --start 2026-06-15 --end 2026-06-15
 
 # Multiple providers, custom date range
 python main.py --providers allium,dune --start 2026-06-09 --end 2026-06-15
+
+# Only the metrics you changed
+python main.py --providers allium,token_terminal --metrics defi_dex_volume --start 2026-06-09 --end 2026-06-15
 ```
 
 Output files are written to `_output/<provider>.json`, with all metrics for that provider in a single file. Providers without a configured API key are skipped automatically.

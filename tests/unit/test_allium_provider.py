@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from metrics.defi import DefiMetricType
 from metrics.overview import OverviewMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
 from providers.allium import EXCLUDED_STABLECOIN_MINTS_SQL, Allium
@@ -440,4 +441,40 @@ class TestMedianFee:
 
         assert result.metric_type == OverviewMetricType.MEDIAN_FEE
         assert result.value == pytest.approx(0.000436)
+        assert result.unit == "USD"
+
+
+class TestUnfilteredDexVolume:
+    def test_reads_raw_volume_from_metrics_overview(self, provider: Allium) -> None:
+        rows = [
+            {"activity_date": "2026-12-08", "dex_volume_usd": 2_989_345_154.9},
+            {"activity_date": "2026-12-09", "dex_volume_usd": 3_075_863_815.1},
+        ]
+
+        with patch.object(
+            provider._session, "post", side_effect=_mock_two_step(rows)
+        ) as mock_post:
+            result = provider.fetch_rows(
+                "defi_dex_volume_unfiltered", "2026-12-08", "2026-12-09"
+            )
+
+        assert result == [
+            {"date": "2026-12-08", "value": pytest.approx(2_989_345_154.9)},
+            {"date": "2026-12-09", "value": pytest.approx(3_075_863_815.1)},
+        ]
+        sql = mock_post.call_args_list[0].kwargs["json"]["config"]["sql"]
+        assert "solana.metrics.overview" in sql
+        assert "dex_volume_usd\n" in sql
+        assert "dex_volume_usd_adjusted" not in sql
+
+    def test_get_metric_returns_unfiltered_dex_volume(self, provider: Allium) -> None:
+        rows = [{"activity_date": "2026-12-08", "dex_volume_usd": 2_989_345_154.9}]
+
+        with patch.object(provider._session, "post", side_effect=_mock_two_step(rows)):
+            result = provider.get_metric(
+                "defi_dex_volume_unfiltered", "2026-12-08", "solana"
+            )
+
+        assert result.metric_type == DefiMetricType.DEX_VOLUME_UNFILTERED
+        assert result.name == "Unfiltered DEX Volume"
         assert result.unit == "USD"

@@ -187,6 +187,16 @@ class TokenTerminal(BaseProvider):
             "value_field": "ecosystem_dex_trading_volume",
             "methodology": "DEX trade volume varies by indexed venues, pricing, and filtering methodology.",
         },
+        "defi_dex_volume_unfiltered": {
+            "metric_id": "trading_volume_unfiltered",
+            "date_field": "timestamp",
+            "value_field": "trading_volume_unfiltered",
+            "methodology": (
+                "All indexed Solana swap hops in USD, without Token Terminal's "
+                "wash-trading exclusions. Priced at the daily input-token price, "
+                "falling back to the output token."
+            ),
+        },
         "lending_total_deposits": {
             "field": "deposits",
             "methodology": (
@@ -256,6 +266,7 @@ class TokenTerminal(BaseProvider):
 
     _DEFI_METRIC_TYPE_MAP: Dict[str, DefiMetricType] = {
         "defi_dex_volume": DefiMetricType.DEX_VOLUME,
+        "defi_dex_volume_unfiltered": DefiMetricType.DEX_VOLUME_UNFILTERED,
         "defi_dex_count": DefiMetricType.DEX_COUNT,
         "defi_dex_transactions": DefiMetricType.DEX_TRANSACTIONS,
     }

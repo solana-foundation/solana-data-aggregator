@@ -274,6 +274,20 @@ class Allium(BaseProvider):
                 ORDER BY 1 ASC
             """,
         },
+        "defi_dex_volume_unfiltered": {
+            "date_field": "activity_date",
+            "value_field": "dex_volume_usd",
+            "methodology": "USD value of all Solana spot DEX trades, with no wash-trading filter.",
+            "sql": """
+                SELECT
+                    activity_date,
+                    dex_volume_usd
+                FROM solana.metrics.overview
+                WHERE activity_date >= '{start_date}'
+                  AND activity_date < DATEADD('day', 1, '{end_date}')
+                ORDER BY activity_date ASC
+            """,
+        },
         "defi_dex_traders": {
             "date_field": "activity_date",
             "value_field": "dex_trader_count",
@@ -652,6 +666,7 @@ class Allium(BaseProvider):
 
         defi_metric_map = {
             "defi_dex_volume": DefiMetricType.DEX_VOLUME,
+            "defi_dex_volume_unfiltered": DefiMetricType.DEX_VOLUME_UNFILTERED,
             "defi_dex_transactions": DefiMetricType.DEX_TRANSACTIONS,
             "defi_dex_traders": DefiMetricType.DEX_TRADERS,
             "defi_dex_count": DefiMetricType.DEX_COUNT,

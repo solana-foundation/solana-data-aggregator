@@ -290,6 +290,52 @@ def test_overview_median_fee_returns_usd_median() -> None:
     assert params["metric_ids"] == "non_vote_transaction_fee_median"
 
 
+# -- defi_dex_volume_unfiltered: swap hops before wash-trading exclusions -----
+
+
+def test_defi_dex_volume_unfiltered_reads_trading_volume_unfiltered() -> None:
+    provider = TokenTerminal(api_key="test-token-terminal-key")
+    mock_resp = _mock_response(
+        [
+            {
+                "timestamp": "2026-12-09T00:00:00.000Z",
+                "trading_volume_unfiltered": 2_876_573_409.76,
+            },
+            {
+                "timestamp": "2026-12-08T00:00:00.000Z",
+                "trading_volume_unfiltered": 2_788_678_484.06,
+            },
+        ]
+    )
+
+    with patch.object(provider._session, "get", return_value=mock_resp) as mock_get:
+        rows = provider.fetch_rows(
+            "defi_dex_volume_unfiltered", "2026-12-08", "2026-12-09"
+        )
+
+    assert sorted(rows, key=lambda r: r["date"]) == [
+        {"date": "2026-12-08", "value": pytest.approx(2_788_678_484.06)},
+        {"date": "2026-12-09", "value": pytest.approx(2_876_573_409.76)},
+    ]
+    params = mock_get.call_args.kwargs["params"]
+    assert params["metric_ids"] == "trading_volume_unfiltered"
+
+
+def test_get_metric_defi_dex_volume_unfiltered_returns_defi_model() -> None:
+    provider = TokenTerminal(api_key="test-token-terminal-key")
+    mock_resp = _mock_response(
+        [{"timestamp": "2026-12-08T00:00:00.000Z", "trading_volume_unfiltered": 2.5e9}]
+    )
+
+    with patch.object(provider._session, "get", return_value=mock_resp):
+        result = provider.get_metric(
+            "defi_dex_volume_unfiltered", "2026-12-08", "solana"
+        )
+
+    assert result.metric_type == DefiMetricType.DEX_VOLUME_UNFILTERED
+    assert result.value == pytest.approx(2.5e9)
+
+
 def _volume_provider(rows, unavailable=(), metric_id="asset_transfer_volume"):
     provider = TokenTerminal(api_key="test-token-terminal-key")
     assets = [
