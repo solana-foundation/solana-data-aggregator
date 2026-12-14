@@ -429,7 +429,7 @@ class Allium(BaseProvider):
         "rwa_transfer_volume": {
             "date_field": "date",
             "value_field": "value",
-            "methodology": "USD value of all transfers of Allium's Solana RWA tokens that day, including mints and burns.",
+            "methodology": "USD value of transfers of Allium's Solana RWA tokens that day, excluding mints and burns.",
             "sql": _solana_rwa_sql("transfers_usd"),
         },
     }
