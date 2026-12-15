@@ -23,7 +23,7 @@ If you believe a provider should be shown by default on [solana.com/data](https:
 
 ## Project Layout
 - `metrics/`: typed metric models and metadata mapping
-- `providers/`: provider interfaces (Allium, Bitquery, Blockworks, DefiLlama, Dune, Goldsky, RWA, Solscan, Stakewiz, TokenTerminal, ValidatorsApp)
+- `providers/`: provider interfaces (Allium, Bitquery, Blockworks, DefiLlama, Dune, Envio, Goldsky, RWA, Solscan, Stakewiz, TokenTerminal, ValidatorsApp)
 - `tests/unit/`: isolated provider and model behavior tests
 - `tests/integration/`: live API integration tests
 - `tests/conftest.py`: shared pytest fixtures and test setup
