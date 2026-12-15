@@ -17,7 +17,7 @@ from providers.base import BaseProvider
 
 # Public, keyless GraphQL endpoint of the Envio HyperIndex indexer that rolls
 # Solana blocks up into one DailyMetric row per UTC day.
-GRAPHQL_URL = "https://enviodev-715a6df.internal.hyperindex.xyz/v1/graphql"
+GRAPHQL_URL = "https://enviodev-d4be0cc.dedicated.hyperindex.xyz/v1/graphql"
 
 # First complete UTC day. The indexer starts at slot 391,000,000 (3 Jan 2026),
 # so 3 Jan itself is partial and never published.
