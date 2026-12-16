@@ -463,6 +463,8 @@ def _count_get(rows, assets=None):
                     ]
                 }
             }
+        if endpoint.startswith("/projects/jupiter/products/"):
+            return {"data": []}
         if endpoint == "/assets":
             return {"data": assets, "total_count": len(assets)}
         return {"data": rows}
@@ -874,8 +876,10 @@ def test_dex_volume_by_app_keeps_spot_dex_projects_only():
     with patch.object(provider, "_get", side_effect=_count_get(rows)) as get:
         result = provider.fetch_dex_volume_by_app("2026-11-09", "2026-11-10")
 
-    params = get.call_args_list[-1].kwargs["params"]
-    assert get.call_args_list[-1].args[0] == "/metrics/trading_volume"
+    volume_call = next(
+        call for call in get.call_args_list if call.args[0] == "/metrics/trading_volume"
+    )
+    params = volume_call.kwargs["params"]
     assert params["chain_ids"] == "solana"
     assert result == [
         {"date": "2026-11-09", "app_name": "orca", "value": 200.0},
@@ -926,3 +930,76 @@ def test_fetch_stablecoin_supply_by_token_maps_sol_supply_to_mint():
     assert "reference_asset_ids" not in get.call_args_list[0].kwargs["params"]
     assert get.call_args.args == ("/metrics/asset_market_cap_circulating",)
     assert get.call_args.kwargs["params"]["chain_ids"] == "solana"
+
+
+def test_dex_volume_by_app_adds_jupiter_lend_without_parent_volume():
+    provider = TokenTerminal(api_key="test-key")
+    base_get = _count_get(
+        [
+            _count_row("orca", "2026-11-09", 200),
+            _count_row("jupiter", "2026-11-09", 900),
+        ]
+    )
+
+    def get(endpoint, *, params=None):
+        if endpoint.startswith("/projects/jupiter/products/"):
+            product = endpoint.split("/")[4]
+            assert product == "jupiterlend"
+            assert params == {
+                "metric_ids": "trading_volume",
+                "chain_ids": "solana",
+                "start": "2026-11-09",
+                "end": "2026-11-09",
+            }
+            return {
+                "data": [
+                    {
+                        "timestamp": "2026-11-09",
+                        "chain_id": "solana",
+                        "product_id": product,
+                        "trading_volume": 40,
+                    }
+                ]
+            }
+        return base_get(endpoint, params=params)
+
+    with (
+        patch.object(provider, "_dex_projects", return_value={"orca", "jupiter"}),
+        patch.object(provider, "_get", side_effect=get),
+    ):
+        assert provider.fetch_dex_volume_by_app("2026-11-09", "2026-11-09") == [
+            {"date": "2026-11-09", "app_name": "orca", "value": 200.0},
+            {"date": "2026-11-09", "app_name": "jupiterlend", "value": 40.0},
+        ]
+
+
+@pytest.mark.parametrize(
+    "change,duplicate",
+    [
+        ({"chain_id": "ethereum"}, False),
+        ({"product_id": "jupiterspot"}, False),
+        ({"trading_volume": -1}, False),
+        ({"trading_volume": None}, False),
+        ({"trading_volume": float("nan")}, False),
+        ({}, True),
+    ],
+)
+def test_dex_volume_by_app_rejects_invalid_jupiter_product_rows(change, duplicate):
+    provider = TokenTerminal(api_key="test-key")
+    base_get = _count_get([])
+
+    def get(endpoint, *, params=None):
+        if endpoint.startswith("/projects/jupiter/products/"):
+            row = {
+                "timestamp": "2026-11-09",
+                "chain_id": "solana",
+                "product_id": "jupiterlend",
+                "trading_volume": 30,
+                **change,
+            }
+            return {"data": [row, row] if duplicate else [row]}
+        return base_get(endpoint, params=params)
+
+    with patch.object(provider, "_get", side_effect=get):
+        with pytest.raises(ValueError, match="Jupiter DEX volume"):
+            provider.fetch_dex_volume_by_app("2026-11-09", "2026-11-09")

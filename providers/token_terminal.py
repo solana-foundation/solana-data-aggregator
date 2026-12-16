@@ -284,6 +284,7 @@ class TokenTerminal(BaseProvider):
 
     BASE_URL = "https://api.tokenterminal.com/v2"
     PROJECT = "solana"
+    DEX_VOLUME_PRODUCTS = ("jupiterlend",)
     LENDING_PRODUCTS = (("kamino", "kaminolend"), ("jupiter", "jupiterlend"))
 
     def __init__(self, *, api_key: Optional[str] = None) -> None:
@@ -578,10 +579,10 @@ class TokenTerminal(BaseProvider):
         """DEX volume (USD) per app per day, both dates inclusive.
 
         Per-project Solana trading_volume for the _dex_projects() universe
-        (exchange minus derivatives and DEX aggregators); summed per day it
-        equals ecosystem_dex_trading_volume, our defi_dex_volume. Returns
+        (exchange minus derivatives and DEX aggregators), plus Jupiter Lend
+        spot volume fetched separately by product. Returns
         {"date", "app_name", "value"} records, app_name being Token Terminal's
-        project_id. Ends at yesterday (UTC) at the latest.
+        project_id or the Jupiter Lend product_id. Ends at yesterday (UTC).
         """
         utc_yesterday = (
             datetime.datetime.now(datetime.timezone.utc).date()
@@ -590,7 +591,7 @@ class TokenTerminal(BaseProvider):
         end_date = min(end_date, utc_yesterday)
         if start_date > end_date:
             return []
-        universe = self._dex_projects()
+        universe = self._dex_projects() - {"jupiter"}
         rows = self._count_data(
             self._get(
                 "/metrics/trading_volume",
@@ -614,6 +615,32 @@ class TokenTerminal(BaseProvider):
             if value is not None and not math.isfinite(float(value)):
                 raise ValueError("Invalid DEX metric value")
             raw_rows.append(row)
+        for product in self.DEX_VOLUME_PRODUCTS:
+            product_rows = self._response_rows(
+                self._get(
+                    f"/projects/jupiter/products/{product}/metrics",
+                    params={
+                        "metric_ids": "trading_volume",
+                        "chain_ids": "solana",
+                        "start": start_date,
+                        "end": end_date,
+                    },
+                )
+            )
+            seen_dates = set()
+            for row in product_rows:
+                if row.get("chain_id") != "solana" or row.get("product_id") != product:
+                    raise ValueError("Unexpected Jupiter DEX volume dimensions")
+                date = str(row.get("timestamp", ""))[:10]
+                value = row.get("trading_volume")
+                if value is None or not math.isfinite(float(value)) or float(value) < 0:
+                    raise ValueError("Invalid Jupiter DEX volume")
+                if date in seen_dates:
+                    raise ValueError("Duplicate Jupiter DEX volume day")
+                seen_dates.add(date)
+                raw_rows.append(
+                    {"timestamp": date, "project_id": product, "value": value}
+                )
         return defi_volume_rows(
             raw_rows,
             date_field="timestamp",
