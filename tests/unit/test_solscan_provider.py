@@ -54,7 +54,7 @@ def test_get_metric_overview_returns_overview_metric() -> None:
 def test_get_metric_defi_returns_defi_metric() -> None:
     provider = Solscan(api_key="key")
     mock_response = _series_response(
-        [{"block_date": "2026-01-01", "volume_usd": 987_654.0}]
+        [{"block_date": "2026-01-01", "spot_dex_volume_usd": 987_654.0}]
     )
     sentinel_metric = object()
 
@@ -159,7 +159,8 @@ def test_get_raises_on_unsuccessful_response() -> None:
 _DEX_ACTIVITY_ROWS = [
     {
         "block_date": "2026-01-01",
-        "volume_usd": 1_000_000.0,
+        "volume_usd": 2_000_000.0,
+        "spot_dex_volume_usd": 1_000_000.0,
         "active_dex_count": 12.0,
         "trade_count": 50_000.0,
         "trader_count": 8_000.0,

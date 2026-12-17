@@ -65,7 +65,7 @@ class Solscan(BaseProvider):
         "defi_dex_volume": {
             "endpoint": "/analytics/dex/activity",
             "date_field": "block_date",
-            "value_field": "volume_usd",
+            "value_field": "spot_dex_volume_usd",
         },
         "defi_dex_count": {
             "endpoint": "/analytics/dex/activity",
