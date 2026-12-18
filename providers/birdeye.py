@@ -30,6 +30,11 @@ class Birdeye(BaseProvider):
             "metric_field": "volume_usd",
             "methodology": "Daily USD DEX trade value, sourced from on-chain swaps, exclude some wash trading.",
         },
+        "defi_dex_volume_unfiltered": {
+            "endpoint": "/market/v1/blockchain-metrics",
+            "metric_field": "volume_usd_unfiltered",
+            "methodology": "Daily USD DEX trade value, sourced from on-chain swaps, before wash-trading filters.",
+        },
         "defi_dex_transactions": {
             "endpoint": "/market/v1/blockchain-metrics",
             "metric_field": "trade_count",
@@ -106,6 +111,7 @@ class Birdeye(BaseProvider):
 
         defi_metric_map = {
             "defi_dex_volume": DefiMetricType.DEX_VOLUME,
+            "defi_dex_volume_unfiltered": DefiMetricType.DEX_VOLUME_UNFILTERED,
             "defi_dex_transactions": DefiMetricType.DEX_TRANSACTIONS,
         }
         if metric in defi_metric_map:
@@ -159,7 +165,12 @@ class Birdeye(BaseProvider):
                                 }
                             )
 
-            case "stablecoin_circulating_supply" | "defi_dex_volume" | "defi_dex_transactions":
+            case (
+                "stablecoin_circulating_supply"
+                | "defi_dex_volume"
+                | "defi_dex_volume_unfiltered"
+                | "defi_dex_transactions"
+            ):
                 while start_timestamp <= end_timestamp:
                     count = min(10, (end_timestamp - start_timestamp) // self.ONE_DAY_SECONDS + 1)
                     response = self._get(
