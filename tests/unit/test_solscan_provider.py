@@ -54,7 +54,7 @@ def test_get_metric_overview_returns_overview_metric() -> None:
 def test_get_metric_defi_returns_defi_metric() -> None:
     provider = Solscan(api_key="key")
     mock_response = _series_response(
-        [{"block_date": "2026-01-01", "volume_usd": 987_654.0}]
+        [{"block_date": "2026-01-01", "spot_dex_volume_usd": 987_654.0}]
     )
     sentinel_metric = object()
 
@@ -159,7 +159,8 @@ def test_get_raises_on_unsuccessful_response() -> None:
 _DEX_ACTIVITY_ROWS = [
     {
         "block_date": "2026-01-01",
-        "volume_usd": 1_000_000.0,
+        "volume_usd": 2_000_000.0,
+        "spot_dex_volume_usd": 1_000_000.0,
         "active_dex_count": 12.0,
         "trade_count": 50_000.0,
         "trader_count": 8_000.0,
@@ -168,13 +169,17 @@ _DEX_ACTIVITY_ROWS = [
 
 
 def test_defi_dex_metrics_share_one_api_call() -> None:
-    """defi_dex_volume/count/transactions/traders all hit /analytics/dex/activity
-    with identical params, so they should only trigger one HTTP GET."""
+    """defi_dex_volume(_unfiltered)/count/transactions/traders all hit
+    /analytics/dex/activity with identical params, so they should only trigger
+    one HTTP GET."""
     provider = Solscan(api_key="key")
     mock_get = MagicMock(return_value=_mock_resp(_series_response(_DEX_ACTIVITY_ROWS)))
 
     with patch.object(provider._session, "get", mock_get):
         volume = provider.fetch_rows("defi_dex_volume", "2026-01-01", "2026-01-01")
+        volume_unfiltered = provider.fetch_rows(
+            "defi_dex_volume_unfiltered", "2026-01-01", "2026-01-01"
+        )
         count = provider.fetch_rows("defi_dex_count", "2026-01-01", "2026-01-01")
         transactions = provider.fetch_rows(
             "defi_dex_transactions", "2026-01-01", "2026-01-01"
@@ -183,6 +188,7 @@ def test_defi_dex_metrics_share_one_api_call() -> None:
 
     assert mock_get.call_count == 1
     assert volume[0]["value"] == 1_000_000.0
+    assert volume_unfiltered[0]["value"] == 2_000_000.0
     assert count[0]["value"] == 12.0
     assert transactions[0]["value"] == 50_000.0
     assert traders[0]["value"] == 8_000.0

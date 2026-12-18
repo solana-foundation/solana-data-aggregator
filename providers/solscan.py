@@ -65,6 +65,11 @@ class Solscan(BaseProvider):
         "defi_dex_volume": {
             "endpoint": "/analytics/dex/activity",
             "date_field": "block_date",
+            "value_field": "spot_dex_volume_usd",
+        },
+        "defi_dex_volume_unfiltered": {
+            "endpoint": "/analytics/dex/activity",
+            "date_field": "block_date",
             "value_field": "volume_usd",
         },
         "defi_dex_count": {
@@ -187,6 +192,7 @@ class Solscan(BaseProvider):
 
         defi_metric_map = {
             "defi_dex_volume": DefiMetricType.DEX_VOLUME,
+            "defi_dex_volume_unfiltered": DefiMetricType.DEX_VOLUME_UNFILTERED,
             "defi_dex_count": DefiMetricType.DEX_COUNT,
             "defi_dex_traders": DefiMetricType.DEX_TRADERS,
             "defi_dex_transactions": DefiMetricType.DEX_TRANSACTIONS,
