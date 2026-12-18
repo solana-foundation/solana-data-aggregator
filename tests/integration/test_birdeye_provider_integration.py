@@ -19,6 +19,10 @@ pytestmark = pytest.mark.skipif(not API_KEY, reason="BIRDEYE_API_KEY not set")
 
 _TODAY = datetime.date.today()
 _TODAY_STR = _TODAY.isoformat()
+# blockchain-metrics returns a row for the current UTC day, but only with
+# stable_coin_market_cap / active_trading_tokens; volume_usd(_unfiltered) and
+# trade_count are filled in once the day closes, so DEX tests end yesterday.
+_YESTERDAY_STR = (_TODAY - datetime.timedelta(days=1)).isoformat()
 
 def _date_to_timestamp(date_str: str) -> int:
     dt = datetime.datetime.strptime(date_str, "%Y-%m-%d").replace(tzinfo=datetime.timezone.utc)
@@ -60,7 +64,7 @@ def test_get_dex_volume_live_api() -> None:
     provider = Birdeye(api_key=API_KEY)
     metric = provider.get_metric(
         metric="defi_dex_volume",
-        date=_TODAY_STR,
+        date=_YESTERDAY_STR,
         chain="solana",
     )
 
@@ -71,12 +75,35 @@ def test_get_dex_volume_live_api() -> None:
 
 
 @pytest.mark.integration
+def test_get_dex_volume_unfiltered_live_api() -> None:
+    """Unfiltered DEX volume should be positive and at least the filtered volume."""
+    provider = Birdeye(api_key=API_KEY)
+    metric = provider.get_metric(
+        metric="defi_dex_volume_unfiltered",
+        date=_YESTERDAY_STR,
+        chain="solana",
+    )
+    filtered = provider.get_metric(
+        metric="defi_dex_volume",
+        date=_YESTERDAY_STR,
+        chain="solana",
+    )
+
+    assert metric is not None
+    assert isinstance(metric, Defi)
+    assert metric.metric_type == DefiMetricType.DEX_VOLUME_UNFILTERED
+    assert metric.value > 0
+    assert filtered is not None
+    assert metric.value >= filtered.value
+
+
+@pytest.mark.integration
 def test_get_dex_transactions_live_api() -> None:
-    """Confirms the txns_24h response key exists and maps end-to-end."""
+    """Confirms the trade_count response key exists and maps end-to-end."""
     provider = Birdeye(api_key=API_KEY)
     metric = provider.get_metric(
         metric="defi_dex_transactions",
-        date=_TODAY_STR,
+        date=_YESTERDAY_STR,
         chain="solana",
     )
 
@@ -117,17 +144,17 @@ def test_get_sol_price_4_days() -> None:
 @pytest.mark.integration
 def test_get_dex_volume_4_days() -> None:
     """Calls the Birdeye public API directly and validates response mapping."""
-    _3DAYS_AGO_STR = (_TODAY - datetime.timedelta(days=3)).isoformat()
+    _START_STR = (_TODAY - datetime.timedelta(days=4)).isoformat()
     provider = Birdeye(api_key=API_KEY)
     rows = provider.fetch_rows(
         metric="defi_dex_volume",
-        start_date=_3DAYS_AGO_STR,
-        end_date=_TODAY_STR,
+        start_date=_START_STR,
+        end_date=_YESTERDAY_STR,
         chain="solana",
     )
 
-    start_timestamp = _date_to_timestamp(_3DAYS_AGO_STR)
-    end_timestamp = _date_to_timestamp(_TODAY_STR)
+    start_timestamp = _date_to_timestamp(_START_STR)
+    end_timestamp = _date_to_timestamp(_YESTERDAY_STR)
     
     assert len(rows) == 4
     previous_date = 0
@@ -146,17 +173,17 @@ def test_get_dex_volume_4_days() -> None:
 @pytest.mark.integration
 def test_get_dex_volume_24_days() -> None:
     """Calls the Birdeye public API directly and validates response mapping."""
-    _23DAYS_AGO_STR = (_TODAY - datetime.timedelta(days=23)).isoformat()
+    _START_STR = (_TODAY - datetime.timedelta(days=24)).isoformat()
     provider = Birdeye(api_key=API_KEY)
     rows = provider.fetch_rows(
         metric="defi_dex_volume",
-        start_date=_23DAYS_AGO_STR,
-        end_date=_TODAY_STR,
+        start_date=_START_STR,
+        end_date=_YESTERDAY_STR,
         chain="solana",
     )
 
-    start_timestamp = _date_to_timestamp(_23DAYS_AGO_STR)
-    end_timestamp = _date_to_timestamp(_TODAY_STR)
+    start_timestamp = _date_to_timestamp(_START_STR)
+    end_timestamp = _date_to_timestamp(_YESTERDAY_STR)
     
     assert len(rows) == 24
     previous_date = 0

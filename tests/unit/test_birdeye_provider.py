@@ -22,6 +22,7 @@ _MARKET_HISTORY_RESPONSE = {
             {
                 "unix_time": 1783382400,
                 "volume_usd": 12066695086.76048,
+                "volume_usd_unfiltered": 14523480911.12,
                 "tvl": 10852220591.790138,
                 "trade_count": 30908550,
                 "active_trading_tokens": 69428,
@@ -49,6 +50,7 @@ _MARKET_HISTORY_RESPONSE_MULTI_DAY = {
             {
                 "unix_time": 1783382400,
                 "volume_usd": 12066695086.76048,
+                "volume_usd_unfiltered": 14523480911.12,
                 "tvl": 10852220591.790138,
                 "trade_count": 30908550,
                 "active_trading_tokens": 69428,
@@ -58,6 +60,7 @@ _MARKET_HISTORY_RESPONSE_MULTI_DAY = {
             {
                 "unix_time": 1783468800,
                 "volume_usd": 1234567890,
+                "volume_usd_unfiltered": 1500000000,
             }
         ]
     }
@@ -180,6 +183,12 @@ def test_get_metric_stablecoin_defi() -> None:
         assert result.value == 12066695086.76048
         assert result.date == _date(_DATE_7_7)
 
+        result = provider.get_metric("defi_dex_volume_unfiltered", _DATE_7_7, "solana")
+        assert isinstance(result, Defi)
+        assert result.metric_type == DefiMetricType.DEX_VOLUME_UNFILTERED
+        assert result.value == 14523480911.12
+        assert result.date == _date(_DATE_7_7)
+
         result = provider.get_metric("defi_dex_transactions", _DATE_7_7, "solana")
         assert isinstance(result, Defi)
         assert result.metric_type == DefiMetricType.DEX_TRANSACTIONS
@@ -238,6 +247,14 @@ def test_fetch_rows_stablecoin_defi() -> None:
         # json-decodes as an int -- must still be cast to float so a mixed
         # int/float "value" column across the date range doesn't break Spark's
         # createDataFrame schema inference downstream.
+        assert isinstance(rows[1]["value"], float)
+
+        rows = provider.fetch_rows("defi_dex_volume_unfiltered", _DATE_7_7, _DATE_7_8)
+        assert len(rows) == 2
+        assert rows[0]["date"] == _DATE_7_7
+        assert rows[0]["value"] == 14523480911.12
+        assert rows[1]["date"] == _DATE_7_8
+        assert rows[1]["value"] == 1500000000
         assert isinstance(rows[1]["value"], float)
 
         rows = provider.fetch_rows("defi_dex_transactions", _DATE_7_7, _DATE_7_8)
