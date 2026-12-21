@@ -298,6 +298,8 @@ class TokenTerminal(BaseProvider):
         )
         self._session = requests.Session()
         self._lending_daily: Optional[Dict[str, Dict[str, float]]] = None
+        # Per-product deposits behind _lending_daily, filled by the same calls
+        self._lending_deposits_by_app: List[Dict[str, Any]] = []
         self._stablecoin_assets: Optional[List[Dict[str, Any]]] = None
         self._stablecoin_transfer_cache: Dict[str, List[Dict[str, Any]]] = {}
 
@@ -573,6 +575,27 @@ class TokenTerminal(BaseProvider):
                 result.append({"date": date, "value": sum(counts.values())})
         return result
 
+    def fetch_lending_deposits_by_app(
+        self, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        """Lending deposits (USD) per app per day, both dates inclusive.
+
+        Kamino Lend and Jupiter Lend, from the same calls as
+        lending_total_deposits. Returns {"date", "app_name", "value"} records,
+        app_name being Token Terminal's product_id; summing value per date
+        gives lending_total_deposits. Like that metric, a day missing one of
+        the live products is skipped.
+        """
+        self._fetch_lending_daily()
+        return defi_volume_rows(
+            self._lending_deposits_by_app,
+            date_field="date",
+            app_field="product",
+            value_field="deposits",
+            start_date=start_date,
+            end_date=end_date,
+        )
+
     def fetch_dex_volume_by_app(
         self, start_date: str, end_date: str
     ) -> List[Dict[str, Any]]:
@@ -779,12 +802,17 @@ class TokenTerminal(BaseProvider):
         first_dates = {product: min(daily) for product, daily in series.items()}
         dates = sorted({date for daily in series.values() for date in daily})
         result = {}
+        by_app: List[Dict[str, Any]] = []
         for date in dates:
             products = [
                 product for product, first in first_dates.items() if first <= date
             ]
             if not all(date in series[product] for product in products):
                 continue
+            by_app.extend(
+                {"date": date, "product": p, "deposits": series[p][date]["deposits"]}
+                for p in products
+            )
             deposits = sum(series[p][date]["deposits"] for p in products)
             borrowed = sum(series[p][date]["borrowed"] for p in products)
             values = {
@@ -794,6 +822,7 @@ class TokenTerminal(BaseProvider):
             if deposits > 0:
                 values["utilization_rate"] = borrowed / deposits * 100
             result[date] = values
+        self._lending_deposits_by_app = by_app
         self._lending_daily = result
         return result
 

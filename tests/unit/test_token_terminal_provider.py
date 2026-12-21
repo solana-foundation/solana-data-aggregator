@@ -625,6 +625,34 @@ def test_lending_history_membership_and_missing_rows():
         assert provider.fetch_rows(metric, "2025-08-02", "2025-08-03") == []
 
 
+def test_lending_deposits_by_app_matches_total_and_its_skipped_days():
+    provider = _lending_provider(
+        [
+            _lending_row("kaminolend", "2025-08-01", 200, 40),
+            _lending_row("kaminolend", "2025-08-02", 250, 50),
+            _lending_row("kaminolend", "2025-08-03", 300, 60),
+        ],
+        [
+            _lending_row("jupiterlend", "2025-08-02", 100, 10),
+            # 2025-08-03 missing: the total skips that day, so the split does too
+            _lending_row("jupiterlend", "2025-08-04", 100, 10),
+        ],
+    )
+    assert provider.fetch_lending_deposits_by_app("2025-08-01", "2025-08-04") == [
+        {"date": "2025-08-01", "app_name": "kaminolend", "value": 200},
+        {"date": "2025-08-02", "app_name": "kaminolend", "value": 250},
+        {"date": "2025-08-02", "app_name": "jupiterlend", "value": 100},
+    ]
+    assert provider.fetch_rows(
+        "lending_total_deposits", "2025-08-01", "2025-08-04"
+    ) == [
+        {"date": "2025-08-01", "value": 200},
+        {"date": "2025-08-02", "value": 350},
+    ]
+    # One call per product, shared with the total
+    assert provider._get.call_count == 2
+
+
 def test_lending_zero_deposits_have_no_utilization():
     provider = _lending_provider(
         [_lending_row("kaminolend", "2026-01-01", 0, 0)],

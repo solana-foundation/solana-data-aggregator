@@ -477,6 +477,19 @@ class Allium(BaseProvider):
         ORDER BY date
     """
 
+    LENDING_DEPOSITS_BY_APP_SQL = """
+        SELECT
+            activity_date,
+            project,
+            SUM(supplied_amount_usd) AS deposits_usd
+        FROM crosschain.metrics.lending_overview
+        WHERE chain = 'solana'
+          AND activity_date >= '{start_date}'
+          AND activity_date < DATEADD('day', 1, '{end_date}')
+        GROUP BY 1, 2
+        ORDER BY 1
+    """
+
     DEX_VOLUME_BY_APP_SQL = """
         SELECT
             block_timestamp::date AS date,
@@ -647,6 +660,28 @@ class Allium(BaseProvider):
             mint_field="token_address",
             token_field="token_symbol",
             value_field="usd",
+            start_date=start_date,
+            end_date=end_date,
+        )
+
+    def fetch_lending_deposits_by_app(
+        self, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        """Lending deposits (USD) per app per day, both dates inclusive.
+
+        Deposits include borrowed funds. Returns {"date", "app_name", "value"}
+        records, app_name being Allium's project; summing value per date gives
+        the lending_total_deposits metric.
+        """
+        # Monthly chunks keep each query under the Explorer's 10,000-row limit.
+        raw_rows = self._run_sql_chunked(
+            self.LENDING_DEPOSITS_BY_APP_SQL, start_date, end_date
+        )
+        return defi_volume_rows(
+            raw_rows,
+            date_field="activity_date",
+            app_field="project",
+            value_field="deposits_usd",
             start_date=start_date,
             end_date=end_date,
         )
