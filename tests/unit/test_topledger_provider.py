@@ -1134,3 +1134,35 @@ def test_fetch_dex_volume_by_app_reads_query_15445() -> None:
         {"date": "2026-07-01", "app_name": "raydium", "value": 9.1e8},
         {"date": "2026-07-01", "app_name": "orca", "value": 4.2e8},
     ]
+
+
+def test_fetch_perps_volume_by_app_reads_query_15466() -> None:
+    def row(day: str, venue: str | None, volume: float | None) -> dict:
+        return {
+            "block_date": day,
+            "venue_name": venue,
+            "trading_volume_usd": volume,
+        }
+
+    rows = [
+        row("2026-07-01", "jupiter", 3.0e8),
+        row("2026-07-01", " phoenix ", 5.0e7),
+        row("2026-07-01", "gmtrade", 0),
+        row("2026-07-02", "gmtrade", None),
+        row("2026-07-02", None, 1.0e6),
+        row("2026-07-04", "jupiter", 1.0),  # outside the requested range
+    ]
+    provider = _make_provider()
+    mock_post = MagicMock(return_value=_immediate_result_resp(rows))
+    with patch.object(provider._session, "post", mock_post):
+        result = provider.fetch_perps_volume_by_app(_START, _END)
+
+    assert "/api/queries/15466/results" in mock_post.call_args.args[0]
+    assert mock_post.call_args.kwargs["json"]["parameters"] == {
+        "start_date": _START,
+        "end_date": _END,
+    }
+    assert result == [
+        {"date": "2026-07-01", "app_name": "jupiter", "value": 3.0e8},
+        {"date": "2026-07-01", "app_name": "phoenix", "value": 5.0e7},
+    ]

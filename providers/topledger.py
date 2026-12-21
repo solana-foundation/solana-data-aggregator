@@ -272,6 +272,9 @@ class TopLedger(BaseProvider):
     # Per-DEX daily breakdown behind query 15093: summed per day, dex_volume
     # equals 15093's dex_volume.
     DEX_VOLUME_BY_APP_QUERY_ID = 15445
+    # Per-venue daily breakdown behind query 15344: summed per day,
+    # trading_volume_usd equals 15344's trading_volume_usd.
+    PERPS_VOLUME_BY_APP_QUERY_ID = 15466
 
     def __init__(self, *, api_key: Optional[str] = None) -> None:
         resolved = api_key or os.environ.get("TOPLEDGER_API_KEY")
@@ -425,6 +428,26 @@ class TopLedger(BaseProvider):
             date_field="block_date",
             app_field="dex_name",
             value_field="dex_volume",
+            start_date=start_date,
+            end_date=end_date,
+        )
+
+    def fetch_perps_volume_by_app(
+        self, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        """Perps trading volume (USD) per venue per day, both dates inclusive.
+
+        Returns {"date", "app_name", "value"} records, app_name being Top
+        Ledger's venue_name; summing value per date gives perps_trading_volume.
+        """
+        raw_rows = self._run_query(
+            self.PERPS_VOLUME_BY_APP_QUERY_ID, start_date, end_date
+        )
+        return defi_volume_rows(
+            raw_rows,
+            date_field="block_date",
+            app_field="venue_name",
+            value_field="trading_volume_usd",
             start_date=start_date,
             end_date=end_date,
         )
