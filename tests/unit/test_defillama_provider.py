@@ -599,6 +599,65 @@ def test_fetch_dex_volume_by_app_stops_at_yesterday() -> None:
     assert rows == [{"date": "2026-12-01", "app_name": "Orca", "value": 2e8}]
 
 
+_PERPS_VOLUME_BREAKDOWN = [
+    [1795996800, {"Jupiter Perpetual Exchange": 9.0}],  # 2026-11-30
+    [
+        1796083200,  # 2026-12-01
+        {
+            "Jupiter Perpetual Exchange": 3e8,
+            "Phoenix Perp": 5e7,
+            "GMX Solana": 0,
+            "Pacifica": 7e8,  # not in PERP_VENUES
+        },
+    ],
+    [
+        1796169600,  # 2026-12-02
+        {"Jupiter Perpetual Exchange": 2e8, "Phoenix Perp": None, "GMX Solana": 1e6},
+    ],
+]
+
+
+def test_fetch_perps_volume_by_app_keeps_perp_venues_and_matches_total() -> None:
+    provider = DefiLlama(api_key="")
+    with (
+        patch.object(DefiLlama, "_utc_today", return_value="2026-12-03"),
+        patch.object(
+            provider._session,
+            "get",
+            return_value=_make_mock_resp(_PERPS_VOLUME_BREAKDOWN),
+        ) as mock_get,
+    ):
+        rows = provider.fetch_perps_volume_by_app("2026-12-01", "2026-12-02")
+        totals = provider.fetch_rows("perps_trading_volume", "2026-12-01", "2026-12-02")
+
+    assert (
+        mock_get.call_args_list[0]
+        .args[0]
+        .endswith("/api/v2/chart/derivatives/chain/solana/protocol-breakdown")
+    )
+    assert rows == [
+        {"date": "2026-12-01", "app_name": "Jupiter Perpetual Exchange", "value": 3e8},
+        {"date": "2026-12-01", "app_name": "Phoenix Perp", "value": 5e7},
+        {"date": "2026-12-02", "app_name": "Jupiter Perpetual Exchange", "value": 2e8},
+        {"date": "2026-12-02", "app_name": "GMX Solana", "value": 1e6},
+    ]
+    assert totals == [
+        {"date": "2026-12-01", "value": 3.5e8},
+        {"date": "2026-12-02", "value": 2.01e8},
+    ]
+
+
+def test_fetch_perps_volume_by_app_stops_at_yesterday() -> None:
+    provider = DefiLlama(api_key="")
+    payload = {"chart": _PERPS_VOLUME_BREAKDOWN}
+    with (
+        patch.object(DefiLlama, "_utc_today", return_value="2026-12-02"),
+        patch.object(provider._session, "get", return_value=_make_mock_resp(payload)),
+    ):
+        rows = provider.fetch_perps_volume_by_app("2026-12-01", "2026-12-02")
+    assert {r["date"] for r in rows} == {"2026-12-01"}
+
+
 # DEX volume chart: [timestamp, value] per day. 2026-12-02 is "today" in these tests.
 _DEX_VOLUME_TO_TODAY = [
     [1795996800, 1_100.0],  # 2026-11-30

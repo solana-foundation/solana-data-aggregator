@@ -320,6 +320,39 @@ class DefiLlama(BaseProvider):
             end_date=end_date,
         )
 
+    def fetch_perps_volume_by_app(
+        self, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        """Perps trading volume (USD) per venue per day, both dates inclusive.
+
+        Reads the same protocol-breakdown chart as perps_trading_volume. Returns
+        {"date", "app_name", "value"} records for PERP_VENUES only, app_name
+        being DefiLlama's protocol name; summing value per date gives
+        perps_trading_volume. Ends at yesterday (UTC) at the latest: the current
+        day's row is partial.
+        """
+        config = self.METRIC_MAP["perps_trading_volume"]
+        end_date = min(end_date, self._utc_yesterday())
+        raw = self._get(f"{self.base_url}{config['endpoint']}")
+        chart = raw["chart"] if isinstance(raw, dict) and "chart" in raw else raw
+        raw_rows = [
+            {
+                "date": self._ts_to_date(int(ts)),
+                "protocol": venue,
+                "value": protocols.get(venue),
+            }
+            for ts, protocols in chart
+            for venue in config["venues"]
+        ]
+        return defi_volume_rows(
+            raw_rows,
+            date_field="date",
+            app_field="protocol",
+            value_field="value",
+            start_date=start_date,
+            end_date=end_date,
+        )
+
     # -- BaseProvider interface ---------------------------------------------
 
     @staticmethod

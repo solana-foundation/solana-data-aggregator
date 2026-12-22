@@ -805,3 +805,49 @@ def test_fetch_dex_volume_by_app_raises_on_listing_error() -> None:
     with patch.object(provider._session, "get", return_value=error):
         with pytest.raises(RuntimeError, match="forbidden"):
             provider.fetch_dex_volume_by_app("2026-11-23", "2026-11-23")
+
+
+def test_fetch_perps_volume_by_app_returns_one_row_per_venue() -> None:
+    provider = Blockworks(api_key="key")
+    volume = _series_response(
+        ["volumeUSD"],
+        {
+            "jupiter": [[_NOV22, 300.0], [_NOV23, 310.0]],
+            "phoenix": [[_NOV22, 50.0], [_NOV23, None]],
+            "gmtrade": [[_NOV22, 0.0], [_NOV23, 2.0]],
+        },
+    )
+
+    with patch.object(provider._session, "get", return_value=volume) as mock_get:
+        rows = provider.fetch_perps_volume_by_app("2026-11-22", "2026-11-23")
+        totals = provider.fetch_rows("perps_trading_volume", "2026-11-22", "2026-11-23")
+
+    call = mock_get.call_args_list[0]
+    assert call.args[0] == (
+        "https://api.blockworks.com/query/timeseries/perp-dex-protocols/1d"
+    )
+    assert call.kwargs["params"] == {
+        "start": "2026-11-22",
+        "end": "2026-11-24",
+        "selections": "volumeUSD",
+        "series": "jupiter,phoenix,gmtrade",
+    }
+    assert rows == [
+        {"date": "2026-11-22", "app_name": "jupiter", "value": 300.0},
+        {"date": "2026-11-23", "app_name": "jupiter", "value": 310.0},
+        {"date": "2026-11-22", "app_name": "phoenix", "value": 50.0},
+        {"date": "2026-11-23", "app_name": "gmtrade", "value": 2.0},
+    ]
+    assert totals == [
+        {"date": "2026-11-22", "value": 350.0},
+        {"date": "2026-11-23", "value": 312.0},
+    ]
+
+
+def test_fetch_perps_volume_by_app_raises_on_api_error() -> None:
+    provider = Blockworks(api_key="key")
+    error = _mock_response({"error": "forbidden", "data": None})
+
+    with patch.object(provider._session, "get", return_value=error):
+        with pytest.raises(RuntimeError, match="forbidden"):
+            provider.fetch_perps_volume_by_app("2026-11-23", "2026-11-23")

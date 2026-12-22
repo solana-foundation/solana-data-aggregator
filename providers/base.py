@@ -53,7 +53,8 @@ def defi_volume_rows(
 ) -> List[Dict[str, Any]]:
     """Normalize per-app volume rows to {"date", "app_name", "value"}.
 
-    Shared by the providers' fetch_dex_volume_by_app. Rows outside
+    Shared by the providers' fetch_dex_volume_by_app and
+    fetch_perps_volume_by_app. Rows outside
     [start_date, end_date], without an app name, or without a positive value
     are dropped (no volume that day, or bad data). The app name is kept as the
     provider reports it, only trimmed, so each provider's naming is preserved.

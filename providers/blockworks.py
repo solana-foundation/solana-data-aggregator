@@ -603,6 +603,39 @@ class Blockworks(BaseProvider):
             end_date=end_date,
         )
 
+    def fetch_perps_volume_by_app(
+        self, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        """Perps trading volume (USD) per venue per day, both dates inclusive.
+
+        Reads the same series as perps_trading_volume. Returns {"date",
+        "app_name", "value"} records for PERP_VENUES only, app_name being
+        Blockworks' series id; summing value per date gives perps_trading_volume.
+        """
+        config = self.METRIC_MAP["perps_trading_volume"]
+        points = self._batched_series_points(
+            config["model"],
+            list(config["venues"]),
+            (config["field"],),
+            start_date,
+            end_date,
+        )
+        return defi_volume_rows(
+            (
+                {
+                    "date": self._point_date(point),
+                    "app_name": venue,
+                    "volume_usd": point[idxs[0]],
+                }
+                for venue, point, idxs in points
+            ),
+            date_field="date",
+            app_field="app_name",
+            value_field="volume_usd",
+            start_date=start_date,
+            end_date=end_date,
+        )
+
     # -- BaseProvider interface ---------------------------------------------
 
     def get_metric(
