@@ -275,6 +275,44 @@ def test_fetch_rows_lending_metrics_combine_solana_products() -> None:
     assert series_call.kwargs["headers"] == {"X-Blockworks-API-Key": "key"}
 
 
+def test_fetch_lending_deposits_by_app_keeps_products_separate() -> None:
+    provider = Blockworks(api_key="key")
+
+    with patch.object(provider._session, "get", side_effect=_lending_get):
+        rows = provider.fetch_lending_deposits_by_app("2026-09-26", "2026-09-27")
+        totals = provider.fetch_rows(
+            "lending_total_deposits", "2026-09-26", "2026-09-27"
+        )
+
+    # deposits-usd, not borrowed-usd; Save has no deposits, so no rows
+    assert sorted(rows, key=lambda r: (r["date"], r["app_name"])) == [
+        {
+            "date": "2026-09-26",
+            "app_name": "kamino_kamino-lend_solana",
+            "value": 5_000_000_000.0,
+        },
+        {
+            "date": "2026-09-27",
+            "app_name": "jupiter_jlp-loans_solana",
+            "value": 200_000_000.0,
+        },
+        {
+            "date": "2026-09-27",
+            "app_name": "jupiter_jupiter-lend_solana",
+            "value": 2_200_000_000.0,
+        },
+        {
+            "date": "2026-09-27",
+            "app_name": "kamino_kamino-lend_solana",
+            "value": 2_800_000_000.0,
+        },
+    ]
+    for total in totals:
+        assert total["value"] == sum(
+            r["value"] for r in rows if r["date"] == total["date"]
+        )
+
+
 def test_get_metric_lending_utilization_returns_lending_metric() -> None:
     provider = Blockworks(api_key="key")
     sentinel_metric = object()

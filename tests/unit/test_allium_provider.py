@@ -107,18 +107,23 @@ class TestGetMetricTotalSupply:
                 Stablecoin, "from_metric_type", return_value=sentinel_metric
             ) as mock_factory,
         ):
-            result = provider.get_metric("stablecoin_total_supply", "2026-01-01", "solana")
+            result = provider.get_metric(
+                "stablecoin_total_supply", "2026-01-01", "solana"
+            )
 
         assert result is sentinel_metric
         mock_factory.assert_called_once()
         assert (
-            mock_factory.call_args.kwargs["metric_type"] == StablecoinMetricType.TOTAL_SUPPLY
+            mock_factory.call_args.kwargs["metric_type"]
+            == StablecoinMetricType.TOTAL_SUPPLY
         )
         assert mock_factory.call_args.kwargs["value"] == 5_000_000_000.0
 
     def test_returns_none_on_empty_data(self, provider: Allium) -> None:
         with patch.object(provider._session, "post", side_effect=_mock_two_step([])):
-            result = provider.get_metric("stablecoin_total_supply", "2026-01-01", "solana")
+            result = provider.get_metric(
+                "stablecoin_total_supply", "2026-01-01", "solana"
+            )
 
         assert result is None
 
@@ -126,7 +131,9 @@ class TestGetMetricTotalSupply:
         rows = [{"date": "2026-01-01", "usd": None}]
 
         with patch.object(provider._session, "post", side_effect=_mock_two_step(rows)):
-            result = provider.get_metric("stablecoin_total_supply", "2026-01-01", "solana")
+            result = provider.get_metric(
+                "stablecoin_total_supply", "2026-01-01", "solana"
+            )
 
         assert result is None
 
@@ -277,7 +284,9 @@ class TestDateMatching:
         rows = [{"day": "2025-12-31", "total_supply_usd": 4_000_000_000.0}]
 
         with patch.object(provider._session, "post", side_effect=_mock_two_step(rows)):
-            result = provider.get_metric("stablecoin_total_supply", "2026-01-01", "solana")
+            result = provider.get_metric(
+                "stablecoin_total_supply", "2026-01-01", "solana"
+            )
 
         assert result is None
 
@@ -290,7 +299,9 @@ class TestDateMatching:
             patch.object(provider._session, "post", side_effect=_mock_two_step(rows)),
             patch.object(Stablecoin, "from_metric_type", return_value=sentinel_metric),
         ):
-            result = provider.get_metric("stablecoin_total_supply", "2026-01-01", "solana")
+            result = provider.get_metric(
+                "stablecoin_total_supply", "2026-01-01", "solana"
+            )
 
         assert result is sentinel_metric
 
@@ -374,6 +385,38 @@ class TestFetchStablecoinSupplyByToken:
 
 
 # ---------------------------------------------------------------------------
+# Allium — fetch_lending_deposits_by_app
+# ---------------------------------------------------------------------------
+
+
+class TestFetchLendingDepositsByApp:
+    def test_groups_per_project_in_monthly_chunks(self, provider: Allium) -> None:
+        january = [
+            {"activity_date": "2026-01-31", "project": "kamino", "deposits_usd": 2e9},
+            {"activity_date": "2026-01-31", "project": "save", "deposits_usd": None},
+        ]
+        february = [
+            {"activity_date": "2026-02-01", "project": "jupiter", "deposits_usd": 1e9},
+        ]
+        with patch.object(
+            provider, "_run_sql", side_effect=[january, february]
+        ) as run_sql:
+            rows = provider.fetch_lending_deposits_by_app("2026-01-31", "2026-02-01")
+
+        first_sql, second_sql = (call.args[0] for call in run_sql.call_args_list)
+        # Same source and column as lending_total_deposits
+        assert "crosschain.metrics.lending_overview" in first_sql
+        assert "SUM(supplied_amount_usd)" in first_sql
+        assert "chain = 'solana'" in first_sql
+        assert "'2026-01-31'" in first_sql
+        assert "'2026-02-01'" in second_sql
+        assert rows == [
+            {"date": "2026-01-31", "app_name": "kamino", "value": 2e9},
+            {"date": "2026-02-01", "app_name": "jupiter", "value": 1e9},
+        ]
+
+
+# ---------------------------------------------------------------------------
 # Allium — fetch_dex_volume_by_app
 # ---------------------------------------------------------------------------
 
@@ -435,7 +478,9 @@ class TestMedianFee:
         assert "'2026-11-30'" in sql
 
     def test_get_metric_returns_median_fee_overview(self, provider: Allium) -> None:
-        rows = [{"activity_date": "2026-12-01", "median_transaction_fees_usd": 0.000436}]
+        rows = [
+            {"activity_date": "2026-12-01", "median_transaction_fees_usd": 0.000436}
+        ]
 
         with patch.object(provider._session, "post", side_effect=_mock_two_step(rows)):
             result = provider.get_metric("overview_median_fee", "2026-12-01", "solana")

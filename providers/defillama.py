@@ -131,6 +131,8 @@ class DefiLlama(BaseProvider):
         )
         self._session = requests.Session()
         self._lending_daily: Optional[Dict[str, Dict[str, float]]] = None
+        # Per-protocol deposits behind _lending_daily, filled by the same calls
+        self._lending_deposits_by_app: List[Dict[str, Any]] = []
 
     # -- private helpers ----------------------------------------------------
 
@@ -147,22 +149,23 @@ class DefiLlama(BaseProvider):
         DefiLlama has no chain+category TVL chart, so this sums each protocol's
         `Solana` (TVL, net of borrows) and `Solana-borrowed` series from
         /api/protocol/{slug}. Cached on the instance since all four lending
-        metrics (utilization rate is derived from the same sums) share the
-        same ~30 protocol calls.
+        metrics (utilization rate is derived from the same sums) and
+        fetch_lending_deposits_by_app share the same ~30 protocol calls.
         """
         if self._lending_daily is not None:
             return self._lending_daily
 
         protocols = self._get(f"{self.base_url}/api/protocols")
-        slugs = [
-            p["slug"]
+        names_by_slug = {
+            p["slug"]: p.get("name") or p["slug"]
             for p in protocols
             if p.get("category") == self.LENDING_CATEGORY
             and self.LENDING_CHAIN in (p.get("chains") or [])
-        ]
+        }
 
         daily: Dict[str, Dict[str, float]] = {}
-        for slug in slugs:
+        by_app: List[Dict[str, Any]] = []
+        for slug, name in names_by_slug.items():
             chain_tvls = self._get(f"{self.base_url}/api/protocol/{slug}").get(
                 "chainTvls", {}
             )
@@ -183,6 +186,9 @@ class DefiLlama(BaseProvider):
                 agg = daily.setdefault(
                     row_date, {"deposits": 0.0, "borrowed": 0.0, "protocol_count": 0.0}
                 )
+                by_app.append(
+                    {"date": row_date, "protocol": name, "deposits": deposits}
+                )
                 agg["deposits"] += deposits
                 agg["borrowed"] += values.get("borrowed", 0.0)
                 if deposits > 0:
@@ -194,6 +200,7 @@ class DefiLlama(BaseProvider):
             if agg["deposits"] > 0:
                 agg["utilization_rate"] = agg["borrowed"] / agg["deposits"] * 100
 
+        self._lending_deposits_by_app = by_app
         self._lending_daily = daily
         return daily
 
@@ -287,6 +294,26 @@ class DefiLlama(BaseProvider):
             mint_field="mint",
             token_field="symbol",
             value_field="value",
+            start_date=start_date,
+            end_date=end_date,
+        )
+
+    def fetch_lending_deposits_by_app(
+        self, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        """Lending deposits (USD) per app per day, both dates inclusive.
+
+        Deposits are TVL plus borrowed, from the same calls as
+        lending_total_deposits. Returns {"date", "app_name", "value"} records,
+        app_name being DefiLlama's protocol name; summing value per date gives
+        lending_total_deposits.
+        """
+        self._fetch_lending_daily()
+        return defi_volume_rows(
+            self._lending_deposits_by_app,
+            date_field="date",
+            app_field="protocol",
+            value_field="deposits",
             start_date=start_date,
             end_date=end_date,
         )

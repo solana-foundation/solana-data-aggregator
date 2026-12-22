@@ -560,6 +560,41 @@ class Blockworks(BaseProvider):
             end_date=end_date,
         )
 
+    def fetch_lending_deposits_by_app(
+        self, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        """Lending deposits (USD) per app per day, both dates inclusive.
+
+        Reads the same series as lending_total_deposits. Returns
+        {"date", "app_name", "value"} records, app_name being Blockworks'
+        product id (e.g. jupiter_jlp-loans_solana), so one protocol's products
+        stay separate; summing value per date gives lending_total_deposits.
+        """
+        config = self.METRIC_MAP["lending_total_deposits"]
+        products = [
+            row["id"]
+            for row in self._solana_tabular_rows(config["listing"], ("id",))
+            if row.get("id")
+        ]
+        return defi_volume_rows(
+            (
+                {
+                    "date": self._point_date(point),
+                    "product": key,
+                    "deposits_usd": point[idxs[0]],
+                }
+                for key, point, idxs in self._batched_series_points(
+                    config["model"], products, config["fields"], start_date, end_date
+                )
+                if key in products
+            ),
+            date_field="date",
+            app_field="product",
+            value_field="deposits_usd",
+            start_date=start_date,
+            end_date=end_date,
+        )
+
     def fetch_dex_volume_by_app(
         self, start_date: str, end_date: str
     ) -> List[Dict[str, Any]]:

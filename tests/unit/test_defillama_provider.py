@@ -128,8 +128,13 @@ def test_fetch_rows_filters_by_date_range() -> None:
 
 
 _LENDING_PROTOCOLS = [
-    {"slug": "kamino-lend", "category": "Lending", "chains": ["Solana"]},
-    {"slug": "save", "category": "Lending", "chains": ["Solana"]},
+    {
+        "slug": "kamino-lend",
+        "name": "Kamino Lend",
+        "category": "Lending",
+        "chains": ["Solana"],
+    },
+    {"slug": "save", "name": "Save", "category": "Lending", "chains": ["Solana"]},
     {"slug": "aave-v3", "category": "Lending", "chains": ["Ethereum"]},
     {"slug": "raydium", "category": "Dexs", "chains": ["Solana"]},
 ]
@@ -218,6 +223,29 @@ def test_fetch_rows_lending_aggregates_solana_lending_protocols() -> None:
         {"date": "2026-01-02", "value": 2.0},
     ]
     # /api/protocols + one call per Solana lending protocol, shared across metrics
+    assert mock_get.call_count == 3
+
+
+def test_fetch_lending_deposits_by_app_splits_the_total() -> None:
+    provider = DefiLlama()
+
+    with patch.object(provider._session, "get", side_effect=_lending_get) as mock_get:
+        rows = provider.fetch_lending_deposits_by_app("2025-12-31", "2026-01-02")
+        totals = provider.fetch_rows(
+            "lending_total_deposits", "2026-01-01", "2026-01-02"
+        )
+
+    # TVL + borrowed per protocol; days with zero deposits have no row
+    assert rows == [
+        {"date": "2026-01-01", "app_name": "Kamino Lend", "value": 1_400.0},
+        {"date": "2026-01-02", "app_name": "Kamino Lend", "value": 1_600.0},
+        {"date": "2026-01-02", "app_name": "Save", "value": 250.0},
+    ]
+    assert totals == [
+        {"date": "2026-01-01", "value": 1_400.0},
+        {"date": "2026-01-02", "value": 1_850.0},
+    ]
+    # /api/protocols + one call per protocol, shared with the total
     assert mock_get.call_count == 3
 
 
