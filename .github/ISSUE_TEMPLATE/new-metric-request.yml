@@ -1,0 +1,58 @@
+name: New metric request
+description: Propose a new metric for solana.com/data.
+title: "[New metric] "
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Metric name
+      placeholder: e.g. Median Transaction Fee
+    validations:
+      required: true
+  - type: dropdown
+    id: tab
+    attributes:
+      label: Tab
+      options:
+        - Overview
+        - Network
+        - Stablecoins
+        - DeFi
+        - Lending
+        - Perps
+        - RWA
+    validations:
+      required: true
+  - type: input
+    id: unit
+    attributes:
+      label: Unit
+      placeholder: e.g. USD, SOL, Count, %
+    validations:
+      required: true
+  - type: textarea
+    id: definition
+    attributes:
+      label: Definition
+      description: What is included and excluded (e.g. vote vs non-vote, successful vs failed, filtered vs unfiltered).
+    validations:
+      required: true
+  - type: textarea
+    id: providers
+    attributes:
+      label: Providers
+      description: At least three. For each, the endpoint, metric id or table, and a link to its methodology.
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: Reason
+      description: Why it matters and who will use it.
+    validations:
+      required: true
+  - type: textarea
+    id: samples
+    attributes:
+      label: Sample values
+      description: Daily values for a recent week from each provider.

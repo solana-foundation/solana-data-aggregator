@@ -16,6 +16,39 @@ Backfill requests are processed on the 1st of every month.
 ## Default-On Requests
 If you believe a provider should be shown by default on [solana.com/data](https://solana.com/data), please open a [default-on request](https://github.com/solana-foundation/solana-data-aggregator/issues/new?template=default-on-request.yml).
 
+## Propose a New Metric
+To propose a metric for [solana.com/data](https://solana.com/data), open a [new metric request](https://github.com/solana-foundation/solana-data-aggregator/issues/new?template=new-metric-request.yml).
+
+### Criteria
+A metric must be:
+
+1. **Daily and Solana-wide.** One value per UTC day for the whole network.
+2. **Served by at least three providers.**
+3. **Clearly defined.** State what is included and excluded, e.g. vote vs non-vote, or successful vs failed transactions.
+
+### Request
+The issue asks for:
+
+* Metric name and tab
+* Unit (`USD`, `SOL`, `Count`, `%`, ...)
+* Definition: what is included and excluded
+* Providers that can serve it, with the endpoint, metric id or table for each
+* Why it matters and who will use it
+* Sample values for a recent week from each provider
+
+### Implementation
+Once the request is accepted, a provider or contributor can open the PR:
+
+1. Add the metric type and its name, unit and description to `metrics/<tab>.py`.
+2. Add a `METRIC_MAP` entry keyed `<tab>_<metric>` (e.g. `defi_dex_volume`) in each `providers/<provider>.py`, with a `methodology` string.
+3. Add unit tests in `tests/unit/` that mock the provider response, following the existing tests.
+4. Run `make lint` and `make test`.
+5. Run the metric live over a recent week and check `_output/<provider>.json` has one row per day with sensible values:
+   ```bash
+   python main.py --providers <provider> --metrics <tab>_<metric> --start <YYYY-MM-DD> --end <YYYY-MM-DD>
+   ```
+6. Put the command and a few sample rows in the PR description.
+
 ## Requirements
 - Python 3.12+
 - `pip` and `venv`
