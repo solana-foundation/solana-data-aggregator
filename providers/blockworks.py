@@ -12,6 +12,7 @@ from metrics.defi import Defi, DefiMetricType
 from metrics.lending import Lending, LendingMetricType
 from metrics.overview import Overview, OverviewMetricType
 from metrics.perps import Perps, PerpsMetricType
+from metrics.rwa import Rwa, RwaMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
 from providers.base import BaseProvider, defi_volume_rows, stablecoin_supply_rows
 
@@ -174,6 +175,27 @@ class Blockworks(BaseProvider):
             # but it is null for every Solana product; parentSlug groups the
             # products of one protocol (Jupiter's jupiter-lend, jlp-loans, ...)
             "count_distinct": "parentSlug",
+        },
+        # RWAs: rwa-by-chain is keyed by chain slug, like stablecoins-by-chain.
+        # It covers tokenized real-world assets only (government debt, credit,
+        # equities, commodities, strategies, other), no stablecoins.
+        "rwa_total_value": {
+            "model": "rwa-by-chain",
+            "series": "solana",
+            "field": "circulatingSupplyUSD",
+            "methodology": "Circulating supply in USD of the RWA tokens Blockworks tracks on Solana: government debt, credit, equities, commodities, strategies and other RWAs, excluding stablecoins. Blockworks tracks a different set of tokens than RWA.xyz, so the totals differ.",
+        },
+        "rwa_holders": {
+            "model": "rwa-by-chain",
+            "series": "solana",
+            "field": "holders",
+            "methodology": "Number of addresses holding the RWA tokens Blockworks tracks on Solana, excluding stablecoins, as Blockworks reports it.",
+        },
+        "rwa_transfer_volume": {
+            "model": "rwa-by-chain",
+            "series": "solana",
+            "field": "transferVolumeUSD",
+            "methodology": "Daily USD transfer volume of the RWA tokens Blockworks tracks on Solana, excluding stablecoins.",
         },
     }
 
@@ -675,7 +697,7 @@ class Blockworks(BaseProvider):
 
     def get_metric(
         self, metric: str, date: str, chain: str
-    ) -> Stablecoin | Overview | Defi | Lending | Perps | None:
+    ) -> Stablecoin | Overview | Defi | Lending | Perps | Rwa | None:
         """Fetch one metric value and return it as a typed metric model."""
         rows = self.fetch_rows(metric, date, date)
         if not rows:
@@ -734,6 +756,18 @@ class Blockworks(BaseProvider):
         if metric in perps_metric_map:
             return Perps.from_metric_type(
                 metric_type=perps_metric_map[metric],
+                date=parsed_date,
+                value=value,
+            )
+
+        rwa_metric_map = {
+            "rwa_total_value": RwaMetricType.TOTAL_VALUE,
+            "rwa_holders": RwaMetricType.HOLDERS,
+            "rwa_transfer_volume": RwaMetricType.TRANSFER_VOLUME,
+        }
+        if metric in rwa_metric_map:
+            return Rwa.from_metric_type(
+                metric_type=rwa_metric_map[metric],
                 date=parsed_date,
                 value=value,
             )
