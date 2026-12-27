@@ -8,6 +8,7 @@ import pytest
 
 from metrics.lending import Lending, LendingMetricType
 from metrics.perps import Perps, PerpsMetricType
+from metrics.rwa import Rwa, RwaMetricType
 from metrics.stablecoin import Stablecoin, StablecoinMetricType
 from providers.blockworks import SOLANA_NETWORK_ID, Blockworks
 
@@ -123,6 +124,52 @@ def test_get_stablecoin_circulating_supply_reads_circulating_field() -> None:
         == StablecoinMetricType.CIRCULATING_SUPPLY
     )
     assert mock_factory.call_args.kwargs["value"] == 15_000_000_000.0
+
+
+@pytest.mark.parametrize(
+    ("metric", "field", "metric_type"),
+    [
+        ("rwa_total_value", "circulatingSupplyUSD", RwaMetricType.TOTAL_VALUE),
+        ("rwa_holders", "holders", RwaMetricType.HOLDERS),
+        ("rwa_transfer_volume", "transferVolumeUSD", RwaMetricType.TRANSFER_VOLUME),
+    ],
+)
+def test_get_rwa_metric_reads_rwa_by_chain_solana(
+    metric: str, field: str, metric_type: RwaMetricType
+) -> None:
+    provider = Blockworks(api_key="key")
+    # rwa-by-chain lists fields in catalog order; the requested one isn't
+    # first, so the value has to be found through point_schema
+    mock_resp = _mock_response(
+        {
+            "error": None,
+            "data": {
+                "point_schema": [
+                    {"field": "time", "time": True},
+                    {"field": "productCount", "time": False},
+                    {"field": field, "time": False},
+                ],
+                "points": [[1767225600, 2361.0, 3_250_000_000.0]],
+            },
+        }
+    )
+    sentinel_metric = object()
+
+    with (
+        patch.object(provider._session, "get", return_value=mock_resp) as mock_get,
+        patch.object(
+            Rwa, "from_metric_type", return_value=sentinel_metric
+        ) as mock_factory,
+    ):
+        result = provider.get_metric(metric, "2026-01-01", "solana")
+
+    assert result is sentinel_metric
+    assert mock_get.call_args.args[0] == (
+        "https://api.blockworks.com/query/timeseries/rwa-by-chain/1d/solana"
+    )
+    assert mock_get.call_args.kwargs["params"]["selections"] == field
+    assert mock_factory.call_args.kwargs["metric_type"] == metric_type
+    assert mock_factory.call_args.kwargs["value"] == 3_250_000_000.0
 
 
 def test_fetch_rows_skips_null_values() -> None:
